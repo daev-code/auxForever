@@ -177,35 +177,43 @@ function M.item_level_column()
     }
 end
 
--- units: the units on this row (or of all rows of a collapsed item), own_units: the player's
-local function quantity_column(title)
+-- Local change: how many auctions, and how many items are in one of them. A row that folds several prices
+-- counts all its auctions, with the player's own in yellow, and has a stack size when all are the same.
+-- Trade goods and Fast rows are not sold in stacks: all units, no size.
+local function auctions_column()
     return {
-        title = title,
-        width = .085,
+        title = 'Auctions',
+        width = .055,
         align = 'CENTER',
-        fill = function(cell, record, units, own_units, expandable)
-            local text = units and units > 0 and units or '?'
-            local size = record.count or 1
-            if expandable then
-                -- several prices folded into one row: all of them together
-                text = aux.color.link(text .. ' total')
-            elseif not (record.fast or record.commodity) and units and units % size == 0 then
-                -- so many stacks of so many: what one buyout gives you is the second number
-                text = units / size .. ' × ' .. size
-            end
-            if own_units and own_units > 0 then
-                text = text .. ' ' .. aux.color.yellow('(' .. own_units .. ')')
+        fill = function(cell, _, units, _, expandable, _, totals)
+            local count = totals and totals.auctions or units
+            local text = count and count > 0 and count or '?'
+            text = expandable and aux.color.link(text) or text
+            if totals and totals.own > 0 then
+                text = text .. ' ' .. aux.color.yellow('(' .. totals.own .. ')')
             end
             cell.text:SetText(text)
         end,
-        -- an item's row sorts by all of it, as it shows: its first price alone put "18 (1)" below a
-        -- 17 (0.8 build 14, Tyler)
+        -- a folded row sorts by all of it, as it shows
         row_cmp = function(row_a, row_b, desc)
-            return sort_util.compare(row_a.totalUnits or 0, row_b.totalUnits or 0, desc)
+            return sort_util.compare(row_a.totals and row_a.totals.auctions or 0, row_b.totals and row_b.totals.auctions or 0, desc)
         end,
-        -- a row of several auctions at one price sorts by all it holds, as it shows (review H-006, finding 5)
         cmp = function(record_a, record_b, desc)
-            return sort_util.compare(record_a.count * (record_a.group_count or record_a.auction_count or 1), record_b.count * (record_b.group_count or record_b.auction_count or 1), desc)
+            return sort_util.compare(record_a.group_count or record_a.auction_count or 1, record_b.group_count or record_b.auction_count or 1, desc)
+        end,
+    }
+end
+
+local function stack_size_column()
+    return {
+        title = 'Stack\nsize',
+        width = .045,
+        align = 'CENTER',
+        fill = function(cell, _, _, _, _, _, totals)
+            cell.text:SetText(totals and totals.size or '')
+        end,
+        cmp = function(record_a, record_b, desc)
+            return sort_util.compare(record_a.count or 1, record_b.count or 1, desc)
         end,
     }
 end
@@ -318,7 +326,8 @@ M.search_columns = {
             return sort_util.compare(record_a.name, record_b.name, desc)
         end,
     },
-    quantity_column('For sale\n(stacks × size)'),
+    auctions_column(),
+    stack_size_column(),
     {
         title = 'Time\nLeft',
         width = .04,
@@ -391,7 +400,8 @@ M.bids_columns = {
             return sort_util.compare(record_a.name, record_b.name, desc)
         end,
     },
-    quantity_column('Quantity\n(stacks × size)'),
+    auctions_column(),
+    stack_size_column(),
     {
         title = 'Time\nLeft',
         width = .04,
@@ -807,16 +817,28 @@ local methods = {
         end
         self.has_copper = has_copper
 
-	    -- auxForever: rows show units for sale (see quantity_column), so total units per item
+	    -- auxForever: total units per item
 	    for _, v in ipairs(self.rowInfo) do
             local totalUnits, totalPlayerUnits = 0, 0
+            local totals, mixed = {auctions = 0, own = 0}, nil
             for _, childInfo in pairs(v.children) do
                 childInfo.units = childInfo.count * (childInfo.record.count or 1)
                 totalUnits = totalUnits + childInfo.units
+                local record = childInfo.record
+                local stacked = not (record.fast or record.commodity)
+                local count, size = stacked and childInfo.count or childInfo.units, stacked and (record.count or 1) or nil
+                childInfo.totals = {auctions = count, own = 0, size = size}
+                if totals.auctions > 0 and totals.size ~= size then mixed = true end
+                totals.auctions, totals.size = totals.auctions + count, size
+                if #v.children > 1 and info.is_player(record.owner) then
+                    totals.own = totals.own + count
+                end
                 if info.is_player(childInfo.record.owner) then
                     totalPlayerUnits = totalPlayerUnits + childInfo.units
                 end
             end
+            if mixed then totals.size = nil end
+            v.totals = totals
             v.totalUnits = totalUnits
             v.totalPlayerUnits = totalPlayerUnits
 	    end
@@ -960,18 +982,18 @@ local methods = {
         for _, v in ipairs(self.rowInfo) do
             if self.expanded[v.expandKey] then
                 for j, childInfo in ipairs(v.children) do
-                    self:SetRowInfo(rowIndex, childInfo.record, childInfo.units, 0, j > 1, false, v.expandKey)
+                    self:SetRowInfo(rowIndex, childInfo.record, childInfo.units, 0, j > 1, false, v.expandKey, childInfo.totals)
                     rowIndex = rowIndex + 1
                 end
             else
-                self:SetRowInfo(rowIndex, v.children[1].record, v.totalUnits, #v.children > 1 and v.totalPlayerUnits or 0, false, #v.children > 1, v.expandKey)
+                self:SetRowInfo(rowIndex, v.children[1].record, v.totalUnits, #v.children > 1 and v.totalPlayerUnits or 0, false, #v.children > 1, v.expandKey, v.totals)
                 rowIndex = rowIndex + 1
             end
         end
         money.set_full_parts(false)
     end,
 
-    SetRowInfo = function(self, rowIndex, record, units, own_units, indented, expandable, expandKey)
+    SetRowInfo = function(self, rowIndex, record, units, own_units, indented, expandable, expandKey, totals)
         if rowIndex <= 0 or rowIndex > #self.rows then return end
         local row = self.rows[rowIndex]
         row:Show()
@@ -987,7 +1009,7 @@ local methods = {
         row.expandKey = expandKey
 
         for i, column in pairs(self.columns) do
-	        aux.guard('showing column ' .. i, column.fill, row.cells[i], record, units, own_units, expandable, indented)
+	        aux.guard('showing column ' .. i, column.fill, row.cells[i], record, units, own_units, expandable, indented, totals)
         end
     end,
 

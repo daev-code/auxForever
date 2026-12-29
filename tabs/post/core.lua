@@ -375,11 +375,12 @@ function update_auction_listing(listing, records, reference)
 		for _, record in pairs(records[selected_item.key] or empty) do
 			local price_color = tonumber(tostring(undercut(record, stack_size_input:GetNumber(), listing == 'bid'))) < reference and aux.color.red
 			local price = record.unit_price * (listing == 'bid' and aux.account_data.post_bid == 'stack' and record.stack_size or 1)
-			-- stacks and their size for sale at this price (yours in green)
-			local units = record.stack_price and record.count .. ' × ' .. record.stack_size or record.count * (record.stack_size or 1)
+			-- the auctions at this price (yours in green) and how many items are in each
+			local units = record.count
 			tinsert(rows, {
 				cols = {
                 { value = record.own and aux.color.green(units) or units },
+				{ value = (record.stack_price or listing == 'bid') and record.stack_size or '' },
 				{ value = al.time_left(record.duration) },
 				{ value = money.to_string(price, true, nil, price_color) },
 				{ value = historical_value and gui.percentage_historical(aux.round(price / historical_value * 100)) or '---' },
@@ -388,13 +389,14 @@ function update_auction_listing(listing, records, reference)
             })
 			if listing == 'buyout' then
 				local whole = record.stack_price
-				tinsert(rows[#rows].cols, 4, { value = whole and money.to_string(whole, true) or '' })
+				tinsert(rows[#rows].cols, 5, { value = whole and money.to_string(whole, true) or '' })
 			end
 		end
 		if historical_value then
 			tinsert(rows, {
 				cols = {
 				{ value = '---' },
+				{ value = stack_size },
 				{ value = '---' },
 				{ value = money.to_string(historical_value * (listing == 'bid' and aux.account_data.post_bid == 'stack' and stack_size_input:GetNumber() or 1), true, nil, aux.color.green) },
 				{ value = historical_value and gui.percentage_historical(100) or '---' },
@@ -403,7 +405,7 @@ function update_auction_listing(listing, records, reference)
             })
 			-- the usual price of a stack of the size you chose
 			if listing == 'buyout' then
-				tinsert(rows[#rows].cols, 4, { value = stack_size > 1 and money.to_string(historical_value * stack_size, true, nil, aux.color.green) or '' })
+				tinsert(rows[#rows].cols, 5, { value = stack_size > 1 and money.to_string(historical_value * stack_size, true, nil, aux.color.green) or '' })
 			end
 		end
 		money.set_full_parts(false)
