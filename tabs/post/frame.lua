@@ -164,7 +164,7 @@ local PRICE_X = 247 -- the middle column
 local FIELD_X, FIELD_W = PRICE_X + 68, 104 -- the price fields
 local USUAL_X = FIELD_X + FIELD_W + 8 -- the % of usual, left of the middle divider
 local RECEIPT_X, RECEIPT_W = -264, 252 -- the right column, from the panel's right edge
-local ROW1, ROW2 = -58, -90
+local ROW1, ROW2, ROW3 = -58, -90, -122
 local PRICE_ROW1, PRICE_ROW2 = -62, -96
 local HEADER_Y = PRICE_ROW1 + 6 -- the bottom of PER ITEM, clear of the first field
 -- for the layout test: the smallest window (1000 wide) leaves the panel about 777 wide (build 7:
@@ -268,13 +268,14 @@ do
     local editbox = stepper('Stack size')
     editbox.change = function(self)
         self:SetNumber(aux.bounded(1, self.max_value, self:GetNumber()))
-        quantity_update(true)
+        stack_size_changed()
     end
     editbox:SetScript('OnTabPressed', function()
         if not IsShiftKeyDown() then
             stack_count_input:SetFocus()
         end
     end)
+    gui.delayed_tip(editbox, 'Stack size', 'How many are in one auction. A buyer takes the whole stack. The price you type is for one item; the Post button shows the price of the stack.')
     stack_size_input = editbox
 end
 do
@@ -292,6 +293,7 @@ do
             unit_buyout_price_input:SetFocus()
         end
     end)
+    gui.delayed_tip(editbox, 'Stacks', 'How many auctions to post. For stackable items each click on Post lists one stack. When your bags have no stack of the right size, the button makes them first.')
     stack_count_input = editbox
 end
 do
@@ -624,7 +626,7 @@ do
     hover:SetScript('OnLeave', function() GameTooltip:Hide() end)
 end
 
--- trade goods: a quantity and one price; gear: a count, a starting bid and a buyout
+-- trade goods: a stack size, a number of stacks and one price per item; gear: a count, a starting bid and a buyout
 function M.layout_parameters(commodity)
     local function at(region, y, x, width)
         region:ClearAllPoints()
@@ -633,8 +635,13 @@ function M.layout_parameters(commodity)
             region:SetWidth(width)
         end
     end
-    at(stack_count_input, ROW1, COUNT_X)
-    at(duration_dropdown, ROW2, DURATION_X)
+    -- trade goods have one row more: the stack size
+    at(stack_size_input, ROW1, COUNT_X)
+    at(stack_count_input, commodity and ROW2 or ROW1, COUNT_X)
+    at(duration_dropdown, commodity and ROW3 or ROW2, DURATION_X)
+    post_message:ClearAllPoints()
+    post_message:SetPoint('TOPLEFT', frame.parameters, 'TOPLEFT', LEFT_X + 2, (commodity and ROW3 or ROW2) - 30)
+    post_message:SetPoint('BOTTOMRIGHT', frame.parameters, 'TOPLEFT', PRICE_X - 20, -184)
     -- the note fills the middle column, between the two dividers
     local function note(y)
         price_note:ClearAllPoints()
@@ -642,7 +649,7 @@ function M.layout_parameters(commodity)
         price_note:SetPoint('BOTTOMRIGHT', frame.parameters, 'BOTTOMRIGHT', RECEIPT_X - 28, 10)
     end
     if commodity then
-        stack_count_input.caption:SetText('Quantity')
+        stack_count_input.caption:SetText('Stacks')
         at(unit_buyout_price_input, PRICE_ROW1, FIELD_X, FIELD_W)
         unit_buyout_price_input:SetHeight(32)
         unit_buyout_price_input:SetFontSize(20)

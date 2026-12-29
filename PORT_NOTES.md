@@ -29,3 +29,10 @@ Validation: 51 Lua files syntax-checked with texluac. The focused upstream mock 
 - Post listing searches use the selected bag item's ID to validate matches, querying the live base name without the filter parser's inferred categories or name mapping. Direct gateway refreshes prefer the full price key when available to distinguish named variants.
 - `/aux throttle` now includes the last wire query, last page row counts and unresolved item IDs for diagnosis. Header middle field is reported but not treated as a new protocol requirement.
 - Validation: 51 Lua files syntax-checked with texluac; 37 focused mock tests per UI theme (74 total), including simulated Imperial Topaz and Elixir of Greater Strength metadata lookup failures, partial-page recovery, signed owner GUIDs, late metadata, diagnostic output and retained prior tests. Item IDs used for the named mock fixtures are illustrative, not verified live-server IDs. Live server payloads for the affected items have not been collected, so the exact cause is unconfirmed. No live game or full upstream regression test performed.
+
+## Local changes: vendor Sniper and posting in stacks
+
+- Sniper, Vendor mode: each auction on the pages is judged by itself, vendor price x stack count - buyout of that stack, against its own minimum profit per buyout. Unknown vendor prices and auctions without a buyout are left out, gray items are included. No extra requests. `sniper_mode` and `sniper_vendor_profit` in the account settings.
+- Post: stackable items have a stack size (kept per item) and a number of stacks. `core/stack.lua` makes bag stacks of exactly that size first; it never posts. Each click on Post then calls the native `C_AuctionHouse.PostCommodity` once, with that bag stack, the stack size and the price per item.
+- The native call has worked on this server (items left the bags), but how the server stores a partial stack and its price has not been seen. So posting stops when a different number leaves the bags, or when the first stack shows up in the listings with another count or total price, until the next /reload.
+- The original addon's `S` message is not used: its format is not in this repo.

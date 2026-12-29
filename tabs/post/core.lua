@@ -11,6 +11,7 @@ local history = require 'aux.core.history'
 local item_listing = require 'aux.gui.item_listing'
 local al = require 'aux.gui.auction_listing'
 local gui = require 'aux.gui'
+local stack = require 'aux.core.stack'
 
 local tab = aux.tab 'Post'
 
@@ -21,7 +22,7 @@ local listings_ready = {}
 -- items whose reading was stopped before all their listings were in (review H-006, finding 2)
 local listings_stopped = {}
 
-local settings_schema = {'tuple', '#', {duration='number'}, {start_price='number'}, {buyout_price='number'}, {hidden='boolean'}}
+local settings_schema = {'tuple', '#', {duration='number'}, {start_price='number'}, {buyout_price='number'}, {hidden='boolean'}, {stack_size='number'}}
 
 local inventory_records, bid_records, buyout_records = {}, {}, {}
 
@@ -37,6 +38,46 @@ posting = nil
 other_endings_lowest = nil -- 0.8: the cheapest listing of the selected gear's other endings
 
 selected_item = nil
+
+-- Local change: this auction house sells whole stacks, so stackable items are posted as stacks of a
+-- chosen size, one auction for each click on Post (the game allows one post per click).
+-- The first stack is looked up in the listings: were it there with another count or price, posting
+-- stops, since the next ones would be wrong too.
+local stacks_checked, stacks_wrong
+local stack_check -- the stack posted last, until it is found: {key, size, total, reading}
+local own_auctions = {} -- item key -> the player's auction IDs in the last complete reading
+local hold_until = 0 -- Post rests for a moment after the last stack, so a quick extra click does nothing
+local last_size
+HOLD_SECONDS = 1.5
+
+function M.sold_in_stacks(item)
+    return item and (item.commodity or (item.max_stack or 1) > 1) or false
+end
+
+-- the most that fits in one auction: a full bag stack. An item the game does not post as a trade
+-- good has a price for one, so it is only posted one at a time.
+function M.stack_limit(item, available)
+    return max(1, min(item.commodity and item.max_stack or 1, available))
+end
+
+-- what one stack is listed for
+function M.stack_price(unit_price, size)
+    return round_price(unit_price) * size
+end
+
+-- compares the player's new auctions with the stack just posted: true, false, or nil (not listed yet)
+function M.check_stack(check, records, known)
+    local found
+    for _, record in ipairs(records) do
+        if not known[record.auction_id] then
+            if record.count ~= check.size or record.buyout_price ~= check.total then
+                return false, record
+            end
+            found = true
+        end
+    end
+    return found
+end
 
 local function set_post_state(state)
     post_state = state
@@ -150,7 +191,7 @@ function aux.event.AUX_LOADED()
             if not post_state.done then
                 check_post_bags()
             end
-        elseif frame and frame:IsShown() then
+        elseif frame and frame:IsShown() and not stack.busy() then
             sync_inventory()
         end
     end)
@@ -518,8 +559,8 @@ function M.item_post_prices(start_price, buyout_price)
     return bid, buyout
 end
 
--- Forever: commodities are posted as one listing of (stack size x stack count) units at a unit price;
--- other items are posted as one auction per item.
+-- Local change: stackable items are posted one stack for each click; the game's call takes the stack
+-- size and the price of one item. Other items are posted as one auction per item.
 function post_auction()
     -- 0.8.2.1 (found by the random player of tests/fuzz_test.lua): a click posts only when Post may
     -- be pressed right now. The button is faded five times a second, so for a moment it could
@@ -535,14 +576,23 @@ function post_auction()
     local stack_count = stack_count_input:GetNumber()
     local duration = duration_dropdown:GetIndex()
 
-    local location = find_item_location(item_key)
+    local stacked = sold_in_stacks(selected_item)
+    if stacked and stack.count_exact(item_key, stack_size) == 0 then
+        return make_stacks(item_key, stack_size, stack_count)
+    end
+
+    local function find_location()
+        if stacked then return stack.find(item_key, stack_size) end
+        return find_item_location(item_key)
+    end
+    local location = find_location()
     if not location and missing_item_reason(item_key) == 'locked' then
         -- 0.8.2.1 build 7 (FB-046): Blizzard's Sell tab, open but invisible under aux, locks the
         -- item it holds. aux empties it after a bag right-click, but a bag addon can hand it the
         -- item another way (the player uses Bagnon). Let it go, unless the player has Blizzard's
         -- window up, and look again.
         release_blizzard_post_item()
-        location = find_item_location(item_key)
+        location = find_location()
     end
     if not location then
         local reason = missing_item_reason(item_key)
@@ -559,7 +609,7 @@ function post_auction()
     aux.hide_popup('AUX_POST_CONFIRM')
     message = nil
     local bags_before = bag_count(item_key)
-    local wanted = post_quantity()
+    local wanted = stacked and stack_size or post_quantity()
     local name = selected_item.name or '?'
     local post, mode
     if selected_item.commodity then
@@ -567,7 +617,7 @@ function post_auction()
             commodity = true,
             location = location,
             duration = duration,
-            quantity = stack_size * stack_count,
+            quantity = stack_size,
             unit_price = round_price(get_unit_buyout_price()),
         }
         mode = 'single'
@@ -576,11 +626,11 @@ function post_auction()
         post = {
             location = location,
             duration = duration,
-            quantity = stack_count,
+            quantity = stacked and 1 or stack_count,
             bid = bid,
             buyout = buyout,
         }
-        mode = stack_count == 1 and 'single' or 'multi'
+        mode = (stacked or stack_count == 1) and 'single' or 'multi'
     end
 
     -- 0.9: set post_state before calling Blizzard's API so synchronous AUCTION_HOUSE_SHOW_ERROR or
@@ -596,6 +646,9 @@ function post_auction()
         updated_at = GetTime(),
     }
     set_post_state(current_post)
+    if stacked and not stacks_checked and listings_ready[item_key] and own_auctions[item_key] then
+        stack_check = {key = item_key, size = stack_size, total = (post.commodity and post.unit_price or post.buyout or 0) * stack_size}
+    end
     local needs_confirm
     if post.commodity then
         needs_confirm = C_AuctionHouse.PostCommodity(post.location, post.duration, post.quantity, post.unit_price)
@@ -617,6 +670,10 @@ function post_auction()
         end
         show_post_message(post_result_text(outcome, wanted, posted, name, error_text))
         update_inventory_records()
+        if stacked then
+            finish_stack(item_key, name, stack_size, stack_count, posted, outcome)
+            return
+        end
         local all_posted = true
         for _, record in pairs(inventory_records) do
             if record.key == item_key then
@@ -658,8 +715,106 @@ function post_auction()
             -- (found with the slow test auction house). The result is still said in chat.
             aux.coro_wait()
         end
+        if stacked then
+            -- more than one stack's worth may still be leaving the bags
+            local t0 = GetTime()
+            while GetTime() - t0 < .5 do aux.coro_wait() end
+        end
         complete_post()
     end)
+end
+
+local NO_STACKS = {
+    cursor = 'Put down the item on your mouse pointer first.',
+    locked = NOT_POSTED.locked,
+    gone = NOT_POSTED.gone,
+    space = 'Not enough bag space to make this stack. Free a slot.',
+    failed = 'The stacks could not be made. Nothing was posted. Look in your bags and try again.',
+}
+
+-- moves items in the bags until there are stacks of this size; posting takes another click
+function make_stacks(item_key, size, count)
+    message = nil
+    stack.arrange(item_key, size, count, function(made, reason)
+        update_inventory_records()
+        if made > 0 then
+            show_post_message('Stacks of ' .. size .. ' ready: ' .. made .. '. Press Post to list one.', aux.color.positive)
+        else
+            show_post_message(NO_STACKS[reason] or NO_STACKS.failed)
+        end
+        hold_until = GetTime() + .5
+        refresh = true
+    end)
+    refresh = true
+end
+
+-- after a stack was posted: one less to go. The price, the size and the item stay as they are.
+function finish_stack(item_key, name, size, count, posted, outcome)
+    refresh = true
+    if posted > 0 and posted ~= size then
+        stacks_wrong = 'Stopped: ' .. posted .. ' left your bags instead of ' .. size .. '. Check the Auctions tab.'
+        aux.print(stacks_wrong .. ' Cancel that auction if its price is wrong. /reload to post stacks again.')
+    end
+    if posted == 0 then
+        -- without an answer it may still have been listed, so its check stays
+        if outcome and outcome ~= 'timeout' then stack_check = nil end
+        return
+    end
+    if not selected_item or selected_item.key ~= item_key then
+        return
+    end
+    if bag_count(item_key) == 0 then
+        hold_until = GetTime() + HOLD_SECONDS
+        if stack_check then
+            -- stay on the item until its first stack is checked
+            read_stack_check()
+            return
+        end
+        local next_item = next_item_after(name, item_key)
+        selected_item = nil
+        if next_item then
+            update_item(next_item)
+        end
+        return
+    end
+    quantity_update(false)
+    if count > 1 then
+        stack_count_input:SetNumber(min(count - 1, stack_count_input.max_value))
+    else
+        hold_until = GetTime() + HOLD_SECONDS
+        stack_count_input:SetNumber(1)
+    end
+    if stack_check then
+        read_stack_check()
+    end
+end
+
+-- reads the item's listings again to check the stack just posted; the chosen price stays
+function read_stack_check()
+    stack_check.reading = true
+    refresh_entries()
+    keep_player_price()
+end
+
+function finish_stack_check(records)
+    local check = stack_check
+    local known = own_auctions[check.key] or {}
+    check.reading = nil
+    local right, wrong = check_stack(check, records, known)
+    if right then
+        stacks_checked, stack_check = true, nil
+        aux.print('Checked in the listings: ' .. check.size .. ' in one auction for ' .. money.to_string(check.total, true) .. '.')
+    elseif right == false then
+        stack_check = nil
+        stacks_wrong = 'Stopped: listed as ' .. wrong.count .. ' for ' .. money.to_string(wrong.buyout_price, true) .. ', not ' .. check.size .. ' for ' .. money.to_string(check.total, true) .. '.'
+        aux.print(stacks_wrong .. ' Look at it on the Auctions tab and cancel it if it is wrong. /reload to post stacks again.')
+    else
+        show_post_message('Posted, but not seen in the listings yet. Check the Auctions tab.', aux.color.gold)
+    end
+    if selected_item and selected_item.key == check.key and bag_count(check.key) == 0 then
+        selected_item = nil
+    end
+    refresh = true
 end
 
 -- auxForever: the line under the price saying how it was chosen
@@ -710,8 +865,19 @@ end
 function M.disabled_reason()
     if not selected_item then
         return
-    elseif posting then
+    elseif posting or post_state then
         return 'Posting...'
+    elseif stack.busy() then
+        return 'Making the stacks...'
+    elseif sold_in_stacks(selected_item) and stacks_wrong then
+        return stacks_wrong
+    elseif stack_check and stack_check.reading then
+        return 'Checking the stack just posted...'
+    elseif GetTime() < hold_until then
+        return 'One moment...'
+    -- the first stack is compared with the listings from before it, so those must be in
+    elseif sold_in_stacks(selected_item) and not stacks_checked and not listings_ready[selected_item.key] and not listings_stopped[selected_item.key] then
+        return 'Reading the listings...'
     -- auxForever (FB-021 follow-up): until the listings are in, the price shown is the one from the
     -- last visit, which may be days old; a quick click on Post (after the next item is picked by
     -- itself) posted at it. A price the player typed can be posted at once.
@@ -797,7 +963,7 @@ function update_item_configuration()
 		else
 			unit_start_price_input:Show()
 		end
-		stack_size_input:Hide()
+		if selected_item.commodity then stack_size_input:Show() else stack_size_input:Hide() end
         layout_parameters(selected_item.commodity)
         unit_buyout_price_input:Show()
         stack_count_input:Show()
@@ -826,7 +992,11 @@ function update_item_configuration()
         local no_price = (selected_item.commodity and buyout <= 0) or (buyout <= 0 and start_price <= 0)
         local unit_price = no_price and 0 or (buyout > 0 and buyout or start_price)
         local total = unit_price * quantity
+        local size, stacks = stack_size_input:GetNumber(), stack_count_input:GetNumber()
         local items = quantity .. (quantity == 1 and ' item' or ' items')
+        if selected_item.commodity and size > 1 then
+            items = stacks .. ' × ' .. size .. ' items'
+        end
         if no_price then
             posting_summary:SetText('Total, ' .. items)
             total_summary:SetText('-')
@@ -882,7 +1052,18 @@ function update_item_configuration()
                 end
             end
         end
-        post_button:SetText('Post ' .. quantity .. (quantity == 1 and ' item' or ' items'))
+        if not sold_in_stacks(selected_item) then
+            post_button:SetText('Post ' .. quantity .. (quantity == 1 and ' item' or ' items'))
+        elseif size > 0 and stacks > 0 and stack.count_exact(selected_item.key, size) == 0 then
+            post_button:SetText('Make ' .. stacks .. (stacks == 1 and ' stack of ' or ' stacks of ') .. size)
+        else
+            -- the price of the whole stack, which is what one click lists
+            local text = 'Post ' .. size
+            if unit_price > 0 then
+                text = text .. ' for ' .. money.to_string(stack_price(unit_price, size), true)
+            end
+            post_button:SetText(text .. (stacks > 1 and ' (1 of ' .. stacks .. ')' or ''))
+        end
 
         refresh_button:Enable()
 	end
@@ -935,12 +1116,17 @@ end
 
 function quantity_update(maximize_count)
     if selected_item then
-        -- Forever: a trade good is posted as one listing of any quantity, so there are no stacks:
-        -- stack size stays 1 and the count is the quantity, up to everything in the bags
         local location = selected_item.item_location
         local max_stack_count = selected_item.count
         if location and location:IsValid() and C_Item.DoesItemExist(location) then
             max_stack_count = min(max_stack_count, max(1, C_AuctionHouse.GetAvailablePostCount(location)))
+        end
+        if sold_in_stacks(selected_item) then
+            stack_size_input.max_value = stack_limit(selected_item, max_stack_count)
+            if stack_size_input:GetNumber() > stack_size_input.max_value then
+                stack_size_input:SetNumber(stack_size_input.max_value)
+            end
+            max_stack_count = max(1, floor(max_stack_count / max(1, stack_size_input:GetNumber())))
         end
         stack_count_input.max_value = max_stack_count
         if maximize_count or stack_count_input:GetNumber() > max_stack_count then
@@ -948,6 +1134,26 @@ function quantity_update(maximize_count)
         end
     end
     refresh = true
+end
+
+-- the player's stack size is kept for each item; a smaller one forced by the bags is not
+function stack_size_changed()
+    if not selected_item or not sold_in_stacks(selected_item) then
+        return
+    end
+    local size = stack_size_input:GetNumber()
+    if size == last_size then
+        return
+    end
+    last_size = size
+    if selected_item.commodity then
+        local settings = read_settings()
+        if size ~= min(settings.stack_size or selected_item.max_stack or 1, stack_size_input.max_value) then
+            settings.stack_size = size
+            write_settings(settings)
+        end
+    end
+    quantity_update(true)
 end
 
 function update_item(item, keep_count)
@@ -970,8 +1176,10 @@ function update_item(item, keep_count)
 
     hide_checkbox:SetChecked(settings.hidden)
 
-    stack_size_input.max_value = 1
-    stack_size_input:SetNumber(1)
+    stack_check = nil
+    stack_size_input.max_value = sold_in_stacks(item) and stack_limit(item, item.count) or 1
+    last_size = min(item.commodity and settings.stack_size or stack_size_input.max_value, stack_size_input.max_value)
+    stack_size_input:SetNumber(last_size)
     quantity_update(not keep_count)
 
     unit_start_price_input:SetText(money.to_string(settings.start_price, true, nil, nil, true))
@@ -1113,6 +1321,10 @@ function refresh_entries()
             return
         end
 
+        local own = {}
+        local function checking()
+            return stack_check and stack_check.reading and stack_check.key == item_key
+        end
 		scan.start{
             type = 'list',
             sort_type = 'unitprice',
@@ -1147,6 +1359,9 @@ function refresh_entries()
 			    return true
 			end,
 			on_auction = function(auction_record)
+				if auction_record.own and (auction_record.price_key or auction_record.item_key) == item_key then
+				    tinsert(own, auction_record)
+				end
 				-- 0.8: gear is compared with listings of its own name only
 				if (auction_record.price_key or auction_record.item_key) == item_key then
                     record_auction(auction_record)
@@ -1166,6 +1381,7 @@ function refresh_entries()
                 if not listings_ready[item_key] then
                     listings_stopped[item_key] = true
                 end
+                if checking() then stack_check.reading = nil end
                 refresh = true
                 update_post_done()
 			end,
@@ -1176,7 +1392,13 @@ function refresh_entries()
                 -- 0.8.2.1 (outside review, R-02): a read that missed part of the listings (the item
                 -- list did not fully arrive, or an item could not be read) is like a stopped one: no
                 -- price is picked from it and nothing says "None for sale". Refresh reads again.
-                if scan.saw_everything(result) then
+                local whole = scan.saw_everything(result)
+                if checking() then
+                    finish_stack_check(own)
+                end
+                if whole then
+                    own_auctions[item_key] = {}
+                    for _, record in ipairs(own) do own_auctions[item_key][record.auction_id] = true end
                     listings_ready[item_key] = true
                 else
                     listings_stopped[item_key] = true
