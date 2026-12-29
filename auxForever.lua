@@ -583,7 +583,7 @@ function event.AUX_LOADED()
         post_full_scan = nil,
         post_bid = nil,
         post_duration = post.DURATION_8,
-        post_undercut = false,
+        post_undercut = true,
         -- auxForever (0.8.2.2, FB-049): a second click on Confirm before anything is bought
         buy_confirm = false,
         -- 0.9 build 4 (FB-066, user_ivpyccljovcjne72): Search buy bar starting quantity ('1' or 'stack')
@@ -1153,9 +1153,10 @@ function AUCTION_HOUSE_SHOW()
     end
     frame:Show()
     set_tab(1)
-    -- auxForever: undercut mode is a choice for the moment, so it starts off every visit and stays
+    -- auxForever: undercut mode is a choice for the moment, so it starts the same every visit and stays
     -- as clicked until the auction house closes (Tyler, 2026-10-17, FB-018: no setting for it)
-    post.set_undercut_mode(false)
+    -- Local change: on, not off
+    post.set_undercut_mode(true)
     -- Do not send two unrelated requests on AH open. The Auctions and Bids
     -- tabs already query on OPEN, and their existing refresh handlers remain.
     -- This leaves the native throttle free for the first explicit search.

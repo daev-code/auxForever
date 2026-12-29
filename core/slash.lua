@@ -367,9 +367,9 @@ function SlashCmdList.AUX(command)
         -- E6 in docs/forever-auction-house.md: said of the modern auction house, not yet seen on Forever
         aux.print('Undercutting on Forever: on the modern auction house, the newest of several listings at one price is said to sell first. This is not yet confirmed on Forever.')
         aux.print('If it holds, posting at the cheapest price sells just as fast as going below it, and keeps prices from sliding.')
-        aux.print('auxForever matches the cheapest price by default. Undercut mode (the goblin on the Post tab) goes one step below it.')
+        aux.print('Undercut mode (the goblin on the Post tab) goes one step below the cheapest price and is on by default. Match lowest takes the same price.')
         aux.print('For gear, buyers pick the listing themselves.')
-        aux.print('Undercut mode [' .. status(aux.account_data.post_undercut) .. '] - /aux undercut on|off (it starts off each time the auction house opens)')
+        aux.print('Undercut mode [' .. status(aux.account_data.post_undercut) .. '] - /aux undercut on|off (it starts on each time the auction house opens)')
     elseif arguments[1] == 'clear' and arguments[2] == 'post' then
         aux.clear_post_data()
 	else
