@@ -604,6 +604,9 @@ function event.AUX_LOADED()
         sniper_percent = 60,
         sniper_profit = 500,
         sniper_sound = true,
+        -- Local change: 'usual' (deals against the usual price) or 'vendor' (stacks cheaper than a vendor pays)
+        sniper_mode = 'usual',
+        sniper_vendor_profit = 100,
         -- 0.9 build 4 (FB-055, khorrs; Tyler): narrower Sniper scope and minimum quality
         sniper_scope = {kind = 'all'},
         sniper_quality = 1,

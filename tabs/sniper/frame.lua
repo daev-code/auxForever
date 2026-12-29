@@ -109,7 +109,7 @@ M.columns = {
         width = .07,
         align = 'CENTER',
         fill = function(cell, record)
-            local units = record.commodity and record.count or (record.auction_count or 1)
+            local units = (record.commodity or record.deal_stack) and record.count or (record.auction_count or 1)
             cell.text:SetText(dim(record, units))
         end,
         cmp = function(a, b, desc)
@@ -229,6 +229,11 @@ do
     status_label = label
 end
 
+-- each mode keeps its own minimum profit
+function profit_setting()
+    return vendor_mode() and 'sniper_vendor_profit' or 'sniper_profit'
+end
+
 -- the deal rule, on the right
 do
     local btn = gui.button(frame, gui.font_size.small)
@@ -254,13 +259,13 @@ do
     editbox.change = function(self, user)
         local amount = money.from_string(self:GetText())
         if user and amount then
-            aux.account_data.sniper_profit = amount
+            aux.account_data[profit_setting()] = amount
             settings_changed()
         end
     end
     editbox.enter = function(self) self:ClearFocus() end
     editbox.focus_loss = function(self)
-        self:SetText(money.to_string(aux.account_data.sniper_profit, nil, true, nil, true))
+        self:SetText(money.to_string(aux.account_data[profit_setting()], nil, true, nil, true))
     end
     profit_input = editbox
     local label = gui.label(frame, gui.font_size.medium)
@@ -292,6 +297,7 @@ do
     label:SetPoint('RIGHT', editbox, 'LEFT', -6, 0)
     label:SetText('Deal: at most')
     gui.text_color(label, aux.color.label.enabled)
+    percent_label = label
 end
 
 gui.horizontal_line(frame, -40)
@@ -352,8 +358,23 @@ do
     M.quality_button = quality_btn
 
     local hint = gui.label(watch_bar, gui.font_size.small)
+    -- Local change: what counts as a deal, the usual price or what a vendor pays
+    local vendor_btn = gui.button(watch_bar, gui.font_size.small)
+    gui.set_size(vendor_btn, 62, CHIP_HEIGHT)
+    vendor_btn:SetPoint('RIGHT', watch_bar, 'RIGHT', -5, 0)
+    vendor_btn:SetText('Vendor')
+    vendor_btn:SetScript('OnClick', function() set_mode('vendor') end)
+    local usual_btn = gui.button(watch_bar, gui.font_size.small)
+    gui.set_size(usual_btn, 80, CHIP_HEIGHT)
+    usual_btn:SetPoint('RIGHT', vendor_btn, 'LEFT', -4, 0)
+    usual_btn:SetText('Usual price')
+    usual_btn:SetScript('OnClick', function() set_mode('usual') end)
+    gui.delayed_tip(usual_btn, 'Usual price', 'Finds items well below their usual price, to sell again on the auction house. The profit is per item.')
+    gui.delayed_tip(vendor_btn, 'Vendor', 'Finds stacks that cost less than a vendor pays for them. The profit is for one buyout: the vendor price of the whole stack minus its buyout.', 'Items with no known vendor price and auctions with no buyout are left out. Gray items are included.')
+    M.usual_mode_button, M.vendor_mode_button = usual_btn, vendor_btn
+
     hint:SetPoint('LEFT', quality_btn, 'RIGHT', 12, 0)
-    hint:SetPoint('RIGHT', watch_bar, 'RIGHT', -10, 0)
+    hint:SetPoint('RIGHT', usual_btn, 'LEFT', -10, 0)
     hint:SetJustifyH('RIGHT')
     hint:SetWordWrap(false)
     gui.text_color(hint, aux.color.label.disabled)
@@ -593,11 +614,29 @@ do
         quality_btn:SetText(quality_label(cur_q) .. ' v')
         gui.style_choice(quality_btn, cur_q > 1)
         if current.kind == 'all' and cur_q <= 1 then
-            hint:SetText('Whole AH (grays skipped)')
+            hint:SetText(vendor_mode() and 'Whole AH' or 'Whole AH (grays skipped)')
             gui.text_color(hint, aux.color.label.disabled)
         else
             hint:SetText('Narrow scope: ' .. watch_summary(current, cur_q))
             gui.text_color(hint, aux.color.label.enabled)
+        end
+    end
+end
+
+function M.update_mode_controls()
+    local vendor = vendor_mode()
+    gui.style_choice(usual_mode_button, not vendor)
+    gui.style_choice(vendor_mode_button, vendor)
+    for _, region in ipairs{percent_input, percent_label} do
+        if vendor then region:Hide() else region:Show() end
+    end
+    profit_label:SetText(vendor and 'Profit per buyout at least' or '% of usual, profit at least')
+    profit_input:SetText(money.to_string(aux.account_data[profit_setting()], nil, true, nil, true))
+    for i, column in ipairs(columns) do
+        if column.title == 'For sale' then
+            listing.headCells[i]:SetText(vendor and 'Stack' or column.title)
+        elseif column.title == 'Profit each' then
+            listing.headCells[i]:SetText(vendor and 'Profit (stack)' or column.title)
         end
     end
 end
@@ -702,7 +741,9 @@ function M.update_deals()
         end
         local scope, q = get_scope(), get_quality()
         local watching = (scope.kind == 'all' and q <= 1) and 'the auction house (gray items skipped)' or watch_summary(scope, q)
-        if (history_days or 0) < MIN_DAYS then
+        if vendor_mode() then
+            empty_label:SetText('Nothing below vendor price yet. Watching ' .. (scope.kind == 'all' and q <= 1 and 'the whole auction house' or watching) .. '.\nTry a lower profit per buyout if nothing appears.')
+        elseif (history_days or 0) < MIN_DAYS then
             empty_label:SetText('No deals yet. Watching ' .. watching .. '.\nUsual-price deals need ' .. MIN_DAYS .. ' days of Full scans.')
         else
             empty_label:SetText('No deals yet. Watching ' .. watching .. '.\nTry raising the % cutoff or lowering Min profit if nothing appears.')
@@ -736,6 +777,8 @@ do
         end
         -- the price history notice; redrawn, and its button shown or hidden, only when it changes
         local notice, kind = history_notice(time(), aux.account_data.replicate_time, history_days, history_days_known, history.companion_status and history.companion_status() or nil)
+        -- vendor deals need no price history
+        if vendor_mode() then notice = nil end
         if notice ~= last_notice then
             last_notice = notice
             notice_label:SetText(notice and (kind == 'stale' and aux.color.orange(notice) or aux.color.label.enabled(notice)) or '')
@@ -752,7 +795,7 @@ end
 
 function aux.event.AUX_LOADED()
     percent_input:SetText(tostring(aux.account_data.sniper_percent))
-    profit_input:SetText(money.to_string(aux.account_data.sniper_profit, nil, true, nil, true))
+    update_mode_controls()
     gui.set_selected(sound_button, aux.account_data.sniper_sound)
     update_scope_controls()
 end

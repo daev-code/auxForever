@@ -255,11 +255,56 @@ function M.history_notice(now, last_scan, days, known, comp_status)
     end
 end
 
+-- Local change: the vendor Sniper. It judges each auction as it is sold: the vendor price of the whole
+-- stack minus that stack's buyout. Every auction is a deal of its own; nothing is opened to check it,
+-- since the pages already hold the real stacks.
+function M.vendor_mode()
+    return aux.account_data.sniper_mode == 'vendor'
+end
+
+-- the profit of one buyout, or nil when it is no deal (no buyout, vendor price unknown or none, too little)
+function M.judge_stack(count, buyout, vendor_each, min_profit)
+    if not count or count < 1 or not buyout or buyout <= 0 or not vendor_each or vendor_each <= 0 then
+        return
+    end
+    local profit = vendor_each * count - buyout
+    if profit > 0 and profit >= (min_profit or 0) then
+        return profit
+    end
+end
+
+-- what a vendor pays for one; nil when not known. Gray items count here.
+function M.vendor_price(item_id)
+    local name, _, _, _, _, _, _, _, _, _, sell_price = GetItemInfo(item_id)
+    if not name then
+        local saved = info.item_info(item_id)
+        sell_price = saved and saved.sell_price
+    end
+    return sell_price and sell_price > 0 and sell_price or nil
+end
+
+function M.set_mode(mode)
+    mode = mode == 'vendor' and 'vendor' or 'usual'
+    if mode == aux.account_data.sniper_mode or buy_bar.busy() or aux.bid_in_progress() then
+        return
+    end
+    aux.account_data.sniper_mode = mode
+    listing:SetSelectedRecord()
+    -- each mode has its own deals, and a round of one cannot tell what is gone in the other
+    aux.wipe(deals)
+    update_mode_controls()
+    scope_changed()
+end
+
 local function settings()
     return aux.account_data.sniper_percent, aux.account_data.sniper_profit
 end
 
 function M.judge_record(record, market)
+    if record.deal_stack then
+        local profit = judge_stack(record.count, record.buyout_price, record.deal_vendor, aux.account_data.sniper_vendor_profit)
+        return profit and 'vendor', profit
+    end
     local usual, vendor, days = item_facts(record.price_key or record.item_key, record.item_id)
     if usual == nil and vendor == nil then
         if not record.deal_key then
@@ -650,7 +695,7 @@ function M.same_scope(a, b)
     return false
 end
 
-local function scope_changed()
+function scope_changed()
     aux.wipe(known)
     aux.wipe(markets)
     -- If currently running (mid-round or pausing between rounds), restart immediately so the player
@@ -684,6 +729,62 @@ end
 function M.set_quality(q)
     aux.account_data.sniper_quality = max(1, min(4, floor(tonumber(q) or 1)))
     scope_changed()
+end
+
+-- a full list drops a gone deal first, then the smallest profit if the new one beats it
+local function make_room(profit)
+    if #deals < MAX_DEALS then return true end
+    local least
+    for i, deal in ipairs(deals) do
+        if deal ~= checked and not deal.row_pin then
+            if deal.deal_gone then
+                tremove(deals, i)
+                return true
+            elseif not least or deal.deal_profit < deals[least].deal_profit then
+                least = i
+            end
+        end
+    end
+    if least and deals[least].deal_profit < profit then
+        tremove(deals, least)
+        return true
+    end
+end
+
+-- one page of auctions, in vendor mode
+function check_vendor_rows(rows, seen, validator, round_scope_id)
+    local found
+    for _, record in ipairs(rows) do
+        local key = 'auction:' .. record.auction_id
+        local ignored = aux.account_data.sniper_ignored[record.price_key or record.item_key]
+        if not record.own and record.buyout_price > 0 and not ignored then
+            seen[key] = ceil(record.unit_buyout_price)
+            local vendor = vendor_price(record.item_id)
+            local profit = judge_stack(record.count, record.buyout_price, vendor, aux.account_data.sniper_vendor_profit)
+            local old = profit and find_deal(key)
+            if profit and (not old or old.deal_gone and not old.deal_bought) and (not validator or validator(record)) and (old or make_room(profit)) then
+                if old then
+                    tremove(deals, aux.key(deals, old))
+                end
+                record.deal_stack = true
+                record.deal_key = key
+                record.deal_item_key = record.item_search_key
+                record.deal_scope = round_scope_id
+                record.deal_reason = 'vendor'
+                record.deal_vendor = vendor
+                record.deal_profit = profit
+                record.deal_read_at = GetTime()
+                record.deal_found = time()
+                record.row_pin = old and old.row_pin
+                tinsert(deals, record)
+                found = true
+            end
+        end
+    end
+    if found then
+        deals_changed = true
+        alert()
+    end
 end
 
 function check_list(results, seen, validator, round_scope_id)
@@ -802,6 +903,13 @@ function start_round()
     local got_list
     local round_count = 0
     local queries, round_scope_id = scope_queries()
+    local by_vendor = vendor_mode()
+    if by_vendor and get_quality() <= 1 then
+        -- a vendor pays for gray items too
+        for _, query in ipairs(queries) do
+            if query.blizzard_query.quality == 1 then query.blizzard_query.quality = nil end
+        end
+    end
     scan.start{
         type = 'list',
         priority = scan.PRIORITY_WATCH,
@@ -809,11 +917,16 @@ function start_round()
         -- 0.8.2.2 (FB-055, Tyler): common quality and up; 0.9 build 4 (FB-055): narrowable by
         -- category, minimum quality, or Search Favorite.
         queries = queries,
+        on_rows = by_vendor and function(rows, query)
+            check_vendor_rows(rows, seen, query and query.validator, round_scope_id)
+        end or nil,
         on_item_list = function(results, query)
             got_list = true
             round_count = round_count + #results
             last_count = round_count
-            check_list(results, seen, query and query.validator, round_scope_id)
+            if not by_vendor then
+                check_list(results, seen, query and query.validator, round_scope_id)
+            end
         end,
         on_complete = function(result)
             active = false
@@ -1094,7 +1207,7 @@ local function refresh_deal(record)
                     if auction.auction_id == record.auction_id then
                         found = auction
                         break
-                    elseif not found and ceil(auction.unit_buyout_price) <= ceil(record.unit_buyout_price) then
+                    elseif not record.deal_stack and not found and ceil(auction.unit_buyout_price) <= ceil(record.unit_buyout_price) then
                         found = auction
                     end
                 end

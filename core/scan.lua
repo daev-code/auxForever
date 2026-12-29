@@ -1244,9 +1244,11 @@ end
 -- All direct key refreshes (Sniper, expanding Fast rows, Auctions price checks) use name
 -- queries over the same wire backend. No native SendSearchQuery or readiness checks.
 search=gateway_search
-local function gateway_browse(q)
+local function gateway_browse(q,query)
     local groups,results={},{}
     local whole,err,read=gateway_walk(q,function(rows)
+        -- Local change: the single auctions of each page, with their real stacks (vendor Sniper)
+        do (state.params.on_rows or pass)(rows,query) end
         for _,r in ipairs(rows) do
             local key=item_key_string(r.item_search_key)
             local group=groups[key]
@@ -1326,7 +1328,7 @@ function scan()
         elseif q.item_keys then
             scan_item_keys(q.item_keys)
         elseif state.params.fast or state.params.on_item_list then
-            local results,whole=gateway_browse(q.blizzard_query or empty)
+            local results,whole=gateway_browse(q.blizzard_query or empty,q)
             note_list(results,whole)
             if results then
                 if state.params.on_item_list then state.params.on_item_list(results,q)
