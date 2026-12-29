@@ -369,13 +369,14 @@ function update_auction_listing(listing, records, reference)
 		local amounts = {historical_value and ceil(historical_value) or 0}
 		for _, record in pairs(records[selected_item.key] or empty) do
 			tinsert(amounts, ceil(record.unit_price or 0))
+			tinsert(amounts, record.stack_price or 0)
 		end
 		money.set_full_parts(money.any_copper(amounts))
 		for _, record in pairs(records[selected_item.key] or empty) do
 			local price_color = tonumber(tostring(undercut(record, stack_size_input:GetNumber(), listing == 'bid'))) < reference and aux.color.red
 			local price = record.unit_price * (listing == 'bid' and aux.account_data.post_bid == 'stack' and record.stack_size or 1)
-			-- units for sale at this price (yours in green)
-			local units = record.count * (record.stack_size or 1)
+			-- stacks and their size for sale at this price (yours in green)
+			local units = (record.stack_size or 1) > 1 and record.count .. ' × ' .. record.stack_size or record.count
 			tinsert(rows, {
 				cols = {
                 { value = record.own and aux.color.green(units) or units },
@@ -385,6 +386,10 @@ function update_auction_listing(listing, records, reference)
             },
 				record = record,
             })
+			if listing == 'buyout' then
+				local whole = (record.stack_size or 1) > 1 and (record.stack_price or record.unit_price * record.stack_size)
+				tinsert(rows[#rows].cols, 4, { value = whole and money.to_string(whole, true) or '' })
+			end
 		end
 		if historical_value then
 			tinsert(rows, {
@@ -396,6 +401,10 @@ function update_auction_listing(listing, records, reference)
             },
 				record = { historical_value = true, stack_size = stack_size, unit_price = historical_value }
             })
+			-- the usual price of a stack of the size you chose
+			if listing == 'buyout' then
+				tinsert(rows[#rows].cols, 4, { value = stack_size > 1 and money.to_string(historical_value * stack_size, true, nil, aux.color.green) or '' })
+			end
 		end
 		money.set_full_parts(false)
 		sort(rows, function(a, b)
@@ -1677,7 +1686,7 @@ function M.record_auction(auction)
     if not auction.commodity then
 	    local entry
 	    for _, record in pairs(bid_records[key]) do
-	        if auction.unit_blizzard_bid == record.unit_price and info.is_player(auction.owner) == record.own then
+	        if auction.unit_blizzard_bid == record.unit_price and auction.count == record.stack_size and info.is_player(auction.owner) == record.own then
 	            entry = record
 	        end
 	    end
@@ -1713,13 +1722,14 @@ function M.record_auction(auction)
     end
     do
 	    local entry
+	    -- Local change: auctions are whole stacks here, so each stack size at a price is a row of its own
 	    for _, record in pairs(buyout_records[key]) do
-		    if auction.unit_buyout_price == record.unit_price and info.is_player(auction.owner) == record.own then
+		    if auction.unit_buyout_price == record.unit_price and auction.count == record.stack_size and info.is_player(auction.owner) == record.own then
 			    entry = record
 		    end
 	    end
 	    if not entry then
-		    entry = { stack_size = auction.count, unit_price = auction.unit_buyout_price, duration = auction.duration, own = info.is_player(auction.owner), count = 0 }
+		    entry = { stack_size = auction.count, stack_price = auction.buyout_price, unit_price = auction.unit_buyout_price, duration = auction.duration, own = info.is_player(auction.owner), count = 0 }
 		    tinsert(buyout_records[key], entry)
 	    end
 	    entry.count = entry.count + (auction.auction_count or 1)
