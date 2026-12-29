@@ -772,8 +772,8 @@ function M.apply_bid_layout()
             {name='Auctions', width=.12, align='CENTER'},
             {name='Stack\nsize', width=.09, align='CENTER'},
             {name='Time\nLeft', width=.13, align='CENTER'},
-            {name='Buyout\n(per item)', width=.27, align='RIGHT'},
             {name='Buyout\n(per stack)', width=.27, align='RIGHT'},
+            {name='Buyout\n(per item)', width=.27, align='RIGHT'},
             {name='% of\nusual', width=.15, align='CENTER'},
         }
     else
@@ -786,8 +786,8 @@ function M.apply_bid_layout()
             {name='Auctions', width=.1, align='CENTER'},
             {name='Stack size', width=.11, align='CENTER'},
             {name='Time Left', width=.14, align='CENTER'},
-            {name='Per item', width=.27, align='RIGHT'},
             {name='Per stack', width=.27, align='RIGHT'},
+            {name='Per item', width=.27, align='RIGHT'},
             {name='% of usual', width=.16, align='CENTER'},
         }
     end

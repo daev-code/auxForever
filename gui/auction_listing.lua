@@ -363,10 +363,11 @@ M.search_columns = {
             end
         end,
     },
-    bid_column(true),
+    -- the price per item last, next to the % of usual that is worked out from it
     bid_column(false),
-    buyout_column(true),
+    bid_column(true),
     buyout_column(false),
+    buyout_column(true),
     {
         -- 0.8.2 build 6 (Tyler): "% of usual" everywhere (was "% Hist. Value")
         title = {'% of usual\n(bid)', '% of\nusual'},

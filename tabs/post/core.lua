@@ -399,7 +399,7 @@ function update_auction_listing(listing, records, reference)
             })
 			if listing == 'buyout' then
 				local whole = record.stack_price
-				tinsert(rows[#rows].cols, 5, { value = whole and money.to_string(whole, true) or '' })
+				tinsert(rows[#rows].cols, 4, { value = whole and money.to_string(whole, true) or '' })
 			end
 		end
 		if historical_value then
@@ -415,7 +415,7 @@ function update_auction_listing(listing, records, reference)
             })
 			-- the usual price of a stack of the size you chose
 			if listing == 'buyout' then
-				tinsert(rows[#rows].cols, 5, { value = stack_size > 1 and money.to_string(historical_value * stack_size, true, nil, aux.color.green) or '' })
+				tinsert(rows[#rows].cols, 4, { value = stack_size > 1 and money.to_string(historical_value * stack_size, true, nil, aux.color.green) or '' })
 			end
 		end
 		money.set_full_parts(false)
