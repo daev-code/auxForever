@@ -185,6 +185,11 @@ local function quantity_column(title)
         align = 'CENTER',
         fill = function(cell, record, units, own_units, expandable)
             local text = units and units > 0 and units or '?'
+            -- so many stacks of so many
+            local size = record.count or 1
+            if not expandable and size > 1 and not (record.fast or record.commodity) and units and units % size == 0 then
+                text = units / size .. ' × ' .. size
+            end
             text = expandable and aux.color.link(text) or text
             if own_units and own_units > 0 then
                 text = text .. ' ' .. aux.color.yellow('(' .. own_units .. ')')
@@ -208,6 +213,97 @@ end
 -- buyout only. Same rule as the buy bar's Bid button.
 function M.biddable(record)
     return record.high_bidder or (record.high_bid or 0) > 0 or (record.buyout_price or 0) == 0 or (record.bid_price or 0) < record.buyout_price
+end
+
+-- Local change: the price of one item and of the whole stack side by side, instead of a right-click on the
+-- title to switch. The stack columns stay empty for a single item, and hide when nothing is in stacks.
+local function bid_column(per_item)
+    return {
+        title = per_item and 'Bid\n(per item)' or 'Bid\n(per stack)',
+        bid = true,
+        width = .11,
+        align = 'RIGHT',
+        stack_price = not per_item,
+        fill = function(cell, record)
+            if not per_item and (record.fast or record.commodity or (record.count or 1) <= 1) then
+                cell.text:SetText('')
+                return
+            end
+            -- Forever: commodities cannot be bid on; a fast mode row does not know its bids
+            if record.fast then
+                cell.text:SetText('')
+                return
+            elseif record.commodity or not biddable(record) then
+                cell.text:SetText('---')
+                return
+            end
+            local price_color
+            if record.high_bidder then
+                price_color = aux.color.green
+            elseif record.high_bid ~= 0 then
+                price_color = aux.color.orange
+            end
+            local price
+            if record.high_bidder then
+                price = per_item and ceil(record.high_bid / record.count) or record.high_bid
+            else
+                price = per_item and ceil(record.unit_bid_price) or record.bid_price
+            end
+            cell.text:SetText(money.to_string(price, true, false, price_color))
+        end,
+        cmp = function(record_a, record_b, desc)
+            local price_a
+            if record_a.high_bidder then
+                price_a = per_item and record_a.high_bid / record_a.count or record_a.high_bid
+            else
+                price_a = per_item and record_a.unit_bid_price or record_a.bid_price
+            end
+            local price_b
+            if record_b.high_bidder then
+                price_b = per_item and record_b.high_bid / record_b.count or record_b.high_bid
+            else
+                price_b = per_item and record_b.unit_bid_price or record_b.bid_price
+            end
+            if record_a.high_bidder and not record_b.high_bidder then
+                return sort_util.GT
+            elseif record_b.high_bidder and not record_a.high_bidder then
+                return sort_util.LT
+            end
+            if price_a == price_b then
+                if record_a.high_bid == 0 and record_b.high_bid ~= 0 then
+                    return sort_util.GT
+                elseif record_b.high_bid == 0 and record_a.high_bid ~= 0 then
+                    return sort_util.LT
+                end
+            end
+            return sort_util.compare(price_a, price_b, desc)
+        end,
+    }
+end
+
+local function buyout_column(per_item)
+    return {
+        title = per_item and 'Buyout\n(per item)' or 'Buyout\n(per stack)',
+        width = .11,
+        align = 'RIGHT',
+        stack_price = not per_item,
+        fill = function(cell, record)
+            if not per_item and (record.fast or record.commodity or (record.count or 1) <= 1) then
+                cell.text:SetText('')
+                return
+            end
+            local price = per_item and ceil(record.unit_buyout_price) or record.buyout_price
+            cell.text:SetText(price > 0 and money.to_string(price, true) or '---')
+        end,
+        cmp = function(record_a, record_b, desc)
+            local price_a = per_item and record_a.unit_buyout_price or record_a.buyout_price
+            local price_b = per_item and record_b.unit_buyout_price or record_b.buyout_price
+            price_a = price_a > 0 and price_a or (desc and -math.huge or math.huge)
+            price_b = price_b > 0 and price_b or (desc and -math.huge or math.huge)
+
+            return sort_util.compare(price_a, price_b, desc)
+        end,
+    }
 end
 
 M.search_columns = {
@@ -258,81 +354,10 @@ M.search_columns = {
             end
         end,
     },
-    {
-        title = {'Auction Bid\n(per item)', 'Auction Bid\n(per stack)'},
-        bid = true,
-        width = .125,
-        align = 'RIGHT',
-        toggle = 'price_per_unit',
-        fill = function(cell, record)
-            -- Forever: commodities cannot be bid on; a fast mode row does not know its bids
-            if record.fast then
-                cell.text:SetText('')
-                return
-            elseif record.commodity or not biddable(record) then
-                cell.text:SetText('---')
-                return
-            end
-            local price_color
-            if record.high_bidder then
-	            price_color = aux.color.green
-            elseif record.high_bid ~= 0 then
-	            price_color = aux.color.orange
-            end
-            local price
-            if record.high_bidder then
-                price = price_per_unit and ceil(record.high_bid / record.count) or record.high_bid
-            else
-                price = price_per_unit and ceil(record.unit_bid_price) or record.bid_price
-            end
-            cell.text:SetText(money.to_string(price, true, false, price_color))
-        end,
-        cmp = function(record_a, record_b, desc)
-            local price_a
-            if record_a.high_bidder then
-                price_a = price_per_unit and record_a.high_bid / record_a.count or record_a.high_bid
-            else
-                price_a = price_per_unit and record_a.unit_bid_price or record_a.bid_price
-            end
-            local price_b
-            if record_b.high_bidder then
-                price_b = price_per_unit and record_b.high_bid / record_b.count or record_b.high_bid
-            else
-                price_b = price_per_unit and record_b.unit_bid_price or record_b.bid_price
-            end
-            if record_a.high_bidder and not record_b.high_bidder then
-	            return sort_util.GT
-            elseif record_b.high_bidder and not record_a.high_bidder then
-	            return sort_util.LT
-            end
-            if price_a == price_b then
-				if record_a.high_bid == 0 and record_b.high_bid ~= 0 then
-		            return sort_util.GT
-	            elseif record_b.high_bid == 0 and record_a.high_bid ~= 0 then
-		            return sort_util.LT
-	            end
-            end
-            return sort_util.compare(price_a, price_b, desc)
-        end,
-    },
-    {
-        title = {'Auction Buyout\n(per item)', 'Auction Buyout\n(per stack)'},
-        width = .125,
-        align = 'RIGHT',
-        toggle = 'price_per_unit',
-        fill = function(cell, record)
-            local price = price_per_unit and ceil(record.unit_buyout_price) or record.buyout_price
-            cell.text:SetText(price > 0 and money.to_string(price, true) or '---')
-        end,
-        cmp = function(record_a, record_b, desc)
-            local price_a = price_per_unit and record_a.unit_buyout_price or record_a.buyout_price
-            local price_b = price_per_unit and record_b.unit_buyout_price or record_b.buyout_price
-            price_a = price_a > 0 and price_a or (desc and -math.huge or math.huge)
-            price_b = price_b > 0 and price_b or (desc and -math.huge or math.huge)
-
-            return sort_util.compare(price_a, price_b, desc)
-        end,
-    },
+    bid_column(true),
+    bid_column(false),
+    buyout_column(true),
+    buyout_column(false),
     {
         -- 0.8.2 build 6 (Tyler): "% of usual" everywhere (was "% Hist. Value")
         title = {'% of usual\n(bid)', '% of\nusual'},
@@ -495,7 +520,7 @@ local methods = {
     -- layouts (new rows, a new search) reuse that width instead of measuring, which can lag behind.
     ResizeColumns = function(self, content_width)
         local function column_width(cell)
-            return (cell.info.bid and self.hide_bid) and 0 or cell.info.width
+            return (cell.info.bid and self.hide_bid or cell.info.stack_price and self.hide_stacks) and 0 or cell.info.width
         end
         if content_width and content_width > 0 then
             self.content_width = content_width
@@ -507,7 +532,7 @@ local methods = {
             width = right - left
         end
         -- nothing changed since the last layout: no widget work (a drag resizes every frame)
-        local layout = width .. ':' .. tostring(self.hide_bid) .. ':' .. #self.rows
+        local layout = width .. ':' .. tostring(self.hide_bid) .. ':' .. tostring(self.hide_stacks) .. ':' .. #self.rows
         if layout == self.layout then return end
         self.layout = layout
         local weight = 0
@@ -811,6 +836,13 @@ local methods = {
 	        end
 	    end
 	    self.hide_bid = all_commodities
+	    self.hide_stacks = #records > 0
+	    for _, record in ipairs(records) do
+	        if not (record.fast or record.commodity) and (record.count or 1) > 1 then
+	            self.hide_stacks = false
+	            break
+	        end
+	    end
 	    for _, cell in pairs(self.headCells) do
 	        if cell.info and cell.info.dynamic_slots then
 	            local title = (has_container and not has_ilvl) and 'Slots' or 'iLvl'
