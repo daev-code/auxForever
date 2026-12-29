@@ -224,9 +224,16 @@ do
 end
 do
     local label = gui.label(frame, gui.font_size.medium)
-    label:SetPoint('LEFT', run_button, 'RIGHT', 12, 0)
+    label:SetPoint('TOPLEFT', run_button, 'TOPRIGHT', 12, 2)
     label:SetJustifyH('LEFT')
+    label:SetWordWrap(false)
     status_label = label
+    local small = gui.label(frame, gui.font_size.small)
+    small:SetPoint('TOPLEFT', run_button, 'TOPRIGHT', 12, -14)
+    small:SetJustifyH('LEFT')
+    small:SetWordWrap(false)
+    gui.text_color(small, aux.color.label.enabled)
+    progress_label = small
 end
 
 -- each mode keeps its own minimum profit
@@ -296,11 +303,30 @@ do
     local label = gui.label(frame, gui.font_size.medium)
     label:SetPoint('RIGHT', editbox, 'LEFT', -6, 0)
     label:SetText('Deal: at most')
+    -- the status lines end before the deal rule, whatever they say
+    status_label:SetPoint('TOPRIGHT', label, 'LEFT', -14, 14)
+    progress_label:SetPoint('TOPRIGHT', label, 'LEFT', -14, -2)
     gui.text_color(label, aux.color.label.enabled)
     percent_label = label
 end
 
 gui.horizontal_line(frame, -40)
+-- the round's progress, thin, along the line under the status
+do
+    local bar = CreateFrame('StatusBar', nil, frame)
+    bar:SetPoint('TOPLEFT', frame, 'TOPLEFT', 0, -39)
+    bar:SetPoint('TOPRIGHT', frame, 'TOPRIGHT', 0, -39)
+    bar:SetHeight(3)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+    bar:SetStatusBarTexture([[Interface\Buttons\WHITE8X8]])
+    progress_bar = bar
+    local hover = CreateFrame('Frame', nil, frame)
+    hover:SetPoint('TOPLEFT', run_button, 'TOPRIGHT', 6, 4)
+    hover:SetPoint('BOTTOMRIGHT', progress_label, 'BOTTOMRIGHT', 0, -2)
+    hover:EnableMouse(true)
+    gui.delayed_tip(hover, 'Sniper progress', progress_details)
+end
 
 -- 0.9 build 4 (FB-055, approved Option A mockup): slim Watch bar with quick chips, More... menu
 -- (Forever Categories + Search Favorites), and minimum Quality picker.
@@ -646,9 +672,16 @@ gui.horizontal_line(frame, -74)
 -- third row: the deals and what to do with them (anchored above frame.listing)
 do
     local label = gui.label(frame, gui.font_size.large)
-    label:SetPoint('BOTTOMLEFT', frame.listing, 'TOPLEFT', 10, 10)
+    label:SetPoint('BOTTOMLEFT', frame.listing, 'TOPLEFT', 10, 4)
     label:SetJustifyH('LEFT')
     deals_label = label
+    local found = gui.label(frame, gui.font_size.small)
+    found:SetPoint('BOTTOMLEFT', frame.listing, 'TOPLEFT', 10, 24)
+    found:SetPoint('BOTTOMRIGHT', frame.listing, 'TOPRIGHT', -290, 24)
+    found:SetJustifyH('LEFT')
+    found:SetWordWrap(false)
+    gui.text_color(found, aux.color.label.enabled)
+    found_label = found
 end
 do
     local btn = gui.button(frame, gui.font_size.small)
@@ -754,11 +787,37 @@ function M.update_deals()
 end
 
 do
-    local last_run, last_status, last_ignored, last_notice
+    -- the lines and the bar, twice a second and only when they change
+    local shown, last_value, last_stalled = {}, nil, nil
+    local function set_line(label, text)
+        if shown[label] ~= text then
+            shown[label] = text
+            label:SetText(text)
+        end
+    end
+    function M.update_progress()
+        local title, detail = status()
+        set_line(status_label, aux.color.text.enabled(title) .. '   ' .. aux.color.label.enabled(detail))
+        set_line(progress_label, progress_text())
+        local found, warning = found_text(), problem_text()
+        set_line(found_label, warning and found .. '    ' .. aux.color.orange(warning) or found)
+        local value, slow = progress_value(), stalled() and true or false
+        if value ~= last_value then
+            last_value = value
+            progress_bar:SetValue(value)
+        end
+        if slow ~= last_stalled then
+            last_stalled = slow
+            progress_bar:SetStatusBarColor((slow and aux.color.label.disabled or aux.color.status.loading)())
+        end
+    end
+
+    local last_run, last_ignored, last_notice
     -- the controls follow the state; only touched when something changed
     function M.update_controls()
         if running ~= last_run then
             last_run = running
+            update_progress()
             run_button:SetText(running and 'Stop' or 'Start')
             if running then
                 gui.set_default(run_button)
@@ -768,12 +827,6 @@ do
                 gui.set_primary(run_button)
             end
             update_deals()
-        end
-        local title, detail = status()
-        local text = aux.color.text.enabled(title) .. '   ' .. aux.color.label.enabled(detail)
-        if text ~= last_status then
-            last_status = text
-            status_label:SetText(text)
         end
         -- the price history notice; redrawn, and its button shown or hidden, only when it changes
         local notice, kind = history_notice(time(), aux.account_data.replicate_time, history_days, history_days_known, history.companion_status and history.companion_status() or nil)

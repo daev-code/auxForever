@@ -1191,12 +1191,17 @@ local function gateway_walk(q, visit, kind, owner)
     local max_seconds=state and state.params and state.params.get_all and 7200 or 1800
     while true do
         if page-first>=10000 or GetTime()-started>max_seconds then return false,'page/time limit reached',read,original_total end
+        -- Local change: on_walk says what is asked, answered and read (Sniper progress); it sends nothing
+        local on_walk=state and state.params.on_walk or pass
+        on_walk('ask',page-first+1)
         local p,err=gateway.page(w,page,kind,owner)
         if not p then return false,err,read,original_total end
         if p.partial or (original_total and p.total~=original_total) then whole=false end
         original_total=original_total or p.total
         local last=min(q.last_page or math.huge,max(0,ceil(p.total/50)-1))
+        on_walk('answer',page-first+1,last-first+1,p.total)
         local records,missing=gateway_page_records(p,kind)
+        on_walk('read',page-first+1,last-first+1,p.total,records)
         if missing>0 then whole=false end
         local fresh={}
         for _,r in ipairs(records) do
@@ -1216,6 +1221,7 @@ local function gateway_walk(q, visit, kind, owner)
 end
 local function gateway_failure(err,read)
     state.result=state.result or {}
+    state.result.problem=err
     if read and read>0 then state.result.partial_list=true else state.result.no_list=true end
     if not state.params.quiet then aux.print('OctoAux search incomplete: '..tostring(err)..'. /aux throttle shows gateway counters.') end
 end

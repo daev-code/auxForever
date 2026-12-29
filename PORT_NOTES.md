@@ -38,3 +38,4 @@ Validation: 51 Lua files syntax-checked with texluac. The focused upstream mock 
 - A post without an answer is never repeated: the batch stops, and later batches take a click for each stack.
 - Batches also stop when a different number leaves the bags. The first stack ever is looked up in the listings (count and total price); `stacks_checked` in the account settings remembers that it was right.
 - The original addon's `S` message is not used: its format is not in this repo.
+- Sniper progress: page, items, auctions this round and since Start, auctions per second, time left (after one full round), waits over the usual answer time, the pause, and why a round was cut short. All measured from the pages (`on_walk` in `core/scan.lua`), no extra requests; the lines change at most twice a second.

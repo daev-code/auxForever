@@ -79,7 +79,21 @@ end
 local function selected_live_key()
     return checked and not checked.deal_gone and checked.deal_key
 end
-checking = nil -- during a round: {done, total} possible deals being opened
+checking = nil -- during a round: {done, total, name} possible deals being opened
+
+-- Local change: what the Sniper is doing, measured from the pages as they are asked for and answered
+-- (on_walk in core/scan.lua). Nothing here sends a request.
+local progress -- the round under way: {t0, page, pages, total, auctions, read_pages, asked_at, answered_at, ...}
+local timed -- the last round read to its end in this scope and mode: {seconds, list_seconds, pages, auctions}
+local problem -- why the last round was cut short: {text, page, pages, minor}
+local answers = {count = 0, seconds = 0, slowest = 0}
+local checked_total, rounds_total = 0, 0 -- since Start
+local found_round, found_total, found_at = 0, 0, nil
+SLOW_SECONDS = 2 -- at least this long before a wait is called one (or three times the usual answer)
+
+local function note_found()
+    found_round, found_total, found_at = found_round + 1, found_total + 1, GetTime()
+end
 deals_changed = false -- the table is redrawn soon (throttled) while a round finds deals
 
 -- The deal rule. unit_price: lowest price per item; usual: the usual price (nil without history);
@@ -456,6 +470,7 @@ function check_item(item_key, key, price, other_keys, round_reads, validator, ro
     trim_deals()
     deals_changed = true
     if not same then
+        note_found()
         alert()
     end
 end
@@ -696,6 +711,7 @@ function M.same_scope(a, b)
 end
 
 function scope_changed()
+    timed, problem = nil, nil
     aux.wipe(known)
     aux.wipe(markets)
     -- If currently running (mid-round or pausing between rounds), restart immediately so the player
@@ -777,6 +793,7 @@ function check_vendor_rows(rows, seen, validator, round_scope_id)
                 record.deal_found = time()
                 record.row_pin = old and old.row_pin
                 tinsert(deals, record)
+                note_found()
                 found = true
             end
         end
@@ -843,7 +860,7 @@ function check_list(results, seen, validator, round_scope_id)
     end
     -- each one is a request (and one per other version of a gear name): shown as "checking 12
     -- possible deals (3 done)" while it runs
-    checking = {done = 0, total = #candidates}
+    checking = {done = 0, total = #candidates, t0 = GetTime()}
     local round_reads = {}
     for i, result in ipairs(candidates) do
         if scan.is_throttled() then
@@ -852,6 +869,7 @@ function check_list(results, seen, validator, round_scope_id)
         local key = scan.item_key_string(result.itemKey)
         -- selected while the round opened the ones before it
         if key ~= selected_live_key() then
+            checking.name = result.gateway_record and result.gateway_record.name
             check_item(result.itemKey, key, result.minPrice, other_versions(result, candidate_keys[i]), round_reads, validator, round_scope_id)
         end
         checking.done = checking.done + 1
@@ -910,9 +928,18 @@ function start_round()
             if query.blizzard_query.quality == 1 then query.blizzard_query.quality = nil end
         end
     end
+    local p = {t0 = t0, page = 1, auctions = 0, read_pages = 0, query = 1, queries = #queries}
+    progress = p
+    found_round = 0
     scan.start{
         type = 'list',
         priority = scan.PRIORITY_WATCH,
+        on_start_query = function(index)
+            p.query, p.page, p.pages, p.total, p.query_pages = index, 1, nil, nil, 0
+        end,
+        on_walk = function(what, page, pages, total, records)
+            note_walk(p, what, page, pages, total, records)
+        end,
         quiet = true,
         -- 0.8.2.2 (FB-055, Tyler): common quality and up; 0.9 build 4 (FB-055): narrowable by
         -- category, minimum quality, or Search Favorite.
@@ -940,7 +967,9 @@ function start_round()
                 round = round + 1
                 history_days_known = true
                 last_seconds = GetTime() - t0
+                rounds_total = rounds_total + 1
             end
+            note_round_end(p, result)
             if whole then
                 mark_gone(seen, round_scope_id)
             end
@@ -957,6 +986,9 @@ end
 
 function M.start()
     refresh_history_days()
+    checked_total, rounds_total = 0, 0
+    found_round, found_total, found_at = 0, 0, nil
+    problem = nil
     running = true
     next_round_at = GetTime()
     update_controls()
@@ -1066,6 +1098,10 @@ function M.update()
         next_controls = GetTime() + .2
         update_controls()
     end
+    if GetTime() >= (next_progress or 0) then
+        next_progress = GetTime() + .5
+        update_progress()
+    end
     update_selection()
     -- deals found during a round show up at once, at most twice a second, but never move the row
     -- under the mouse (mouse_on_moving_row)
@@ -1113,25 +1149,240 @@ function tab.CLOSE()
     frame:Hide()
 end
 
--- the status next to Start / Stop
+-- one step of the round: a page is asked for, answered, or its items are read. While possible deals are
+-- checked (checking), the pages are those of single items and only the answer times count.
+function note_walk(p, what, page, pages, total, records)
+    local now = GetTime()
+    if what == 'ask' then
+        p.asked_at, p.answered_at = now, nil
+        if not checking then
+            p.page = page
+        end
+        return
+    elseif what == 'answer' then
+        local seconds = now - (p.asked_at or now)
+        answers.count, answers.seconds = answers.count + 1, answers.seconds + seconds
+        answers.slowest = max(answers.slowest, seconds)
+        p.answered_at = now
+        if not checking then
+            p.pages, p.total = pages, total
+        end
+        return
+    end
+    p.asked_at, p.answered_at = nil, nil
+    if checking then
+        return
+    end
+    p.read_pages, p.query_pages = p.read_pages + 1, page
+    p.auctions = p.auctions + #records
+    checked_total = checked_total + #records
+    p.list_seconds = now - p.t0
+    -- the items of the page just read: the first name and how many others
+    local seen, others = {}, -1
+    p.name = nil
+    for _, record in ipairs(records) do
+        local key = record.price_key or record.item_key
+        if not seen[key] then
+            seen[key] = true
+            others = others + 1
+            p.name = p.name or record.name
+        end
+    end
+    p.others = max(0, others)
+end
+
+local PROBLEMS = {
+    {'^no complete', 'the server stopped answering'},
+    {'^previous request', 'the server still owes an earlier answer; log out and in if this stays'},
+    {'^server busy', 'the server was busy'},
+    {'^listing set changed', 'the listings changed while they were read, or an item was not loaded'},
+}
+
+function note_round_end(p, result)
+    p.ended, p.asked_at, p.answered_at = true, nil, nil
+    problem = nil
+    local incomplete = result and (result.no_list or result.partial_list)
+    local at_end = p.query == p.queries and p.pages and p.query_pages == p.pages
+    if incomplete then
+        local text = tostring(result.problem or 'part of the list is missing')
+        for _, entry in ipairs(PROBLEMS) do
+            if strfind(text, entry[1]) then
+                text = entry[2]
+                break
+            end
+        end
+        -- on a busy auction house the listings change during nearly every long round: no warning
+        problem = {text = text, page = p.page, pages = p.pages, at_end = at_end, minor = strfind(tostring(result.problem), '^listing set changed') and true}
+    end
+    if (not incomplete or problem.minor) and at_end then
+        timed = {seconds = GetTime() - p.t0, list_seconds = p.list_seconds, pages = p.read_pages, auctions = p.auctions}
+    end
+end
+
+local function number(n)
+    local text = tostring(floor(n))
+    while true do
+        local changed
+        text, changed = gsub(text, '^(%d+)(%d%d%d)', '%1,%2')
+        if changed == 0 then return text end
+    end
+end
+
+local function duration(seconds)
+    seconds = max(1, ceil(seconds))
+    if seconds < 60 then
+        return seconds .. 's'
+    end
+    return floor(seconds / 60) .. 'm ' .. format('%02ds', seconds % 60)
+end
+
+-- auctions per second of the round while its list is read; a wait makes it fall
+local function rate(p)
+    local seconds = (checking or p.ended) and p.list_seconds or GetTime() - p.t0
+    if p.auctions > 0 and seconds and seconds >= 1 then
+        return p.auctions / seconds
+    end
+end
+
+-- seconds until this round is done, by the speed of its own pages (or the last round's at first); nil
+-- before one round was timed
+function M.seconds_left()
+    local p = progress
+    if not active or not timed or not p then
+        return
+    end
+    local last_checks = max(0, timed.seconds - timed.list_seconds)
+    if checking then
+        if checking.done > 0 then
+            return (GetTime() - checking.t0) / checking.done * (checking.total - checking.done)
+        end
+        return last_checks
+    end
+    local pages = p.queries > 1 and max(timed.pages, p.read_pages) or p.pages or timed.pages
+    local per_page = p.read_pages >= 3 and p.list_seconds / p.read_pages or timed.list_seconds / timed.pages
+    return max(0, pages - p.read_pages) * per_page + last_checks
+end
+
+-- how long the server has kept the round waiting beyond the usual, and for what; nil when it has not
+function M.stalled()
+    local p = progress
+    local since = active and p and (p.answered_at or p.asked_at)
+    if not since then
+        return
+    end
+    local seconds = GetTime() - since
+    local usual = answers.count > 0 and answers.seconds / answers.count or 0
+    if seconds >= max(SLOW_SECONDS, 3 * usual) then
+        return seconds, p.answered_at and 'item names' or 'the server'
+    end
+end
+
+local function page_text(page, pages)
+    return 'page ' .. number(page) .. (pages and ' of ' .. number(pages) or '')
+end
+
+-- the first line next to Start / Stop: the state, and what it is looking at
 function M.status()
     if not running then
         return 'Stopped', 'Start watches ' .. watch_summary() .. ' for deals'
-    end
-    if buy_bar.busy() or aux.bid_in_progress() then
-        return 'Watching', 'waits while you buy'
+    elseif buy_bar.busy() or aux.bid_in_progress() then
+        return 'Paused', 'while you buy'
     elseif refreshing then
-        return 'Watching', 'checking the selected deal...'
+        return 'Paused', 'checking the selected deal...'
     elseif holding() then
-        return 'Holding', 'while this item is selected, so Buy works; click it again to go on'
+        return 'Paused', 'while this item is selected; click it again to go on'
+    elseif not active then
+        if scan.is_full_scan() then
+            return 'Paused', 'while the Full scan runs'
+        end
+        return 'Pausing', 'next round in ' .. duration((next_round_at or GetTime()) - GetTime())
     end
-    local done = round > 0 and format('round %d, %s items in %.1fs', round, last_count or 0, last_seconds or 0) or 'first round'
+    local p = progress
+    local seconds, what = stalled()
     if checking and checking.total > 0 then
-        return 'Watching', format('%s; checking %d possible %s (%d done)', done, checking.total, checking.total == 1 and 'deal' or 'deals', checking.done)
-    elseif round == 0 then
-        return 'Watching', 'first round, reading the item list...'
+        local text = (checking.name or 'possible deals') .. ' (' .. min(checking.done + 1, checking.total) .. ' of ' .. checking.total .. ')'
+        if seconds then
+            return 'Waiting', floor(seconds) .. 's for ' .. what .. ': ' .. text
+        end
+        return 'Checking', text
     end
-    return 'Watching', format('round %d, %s items in %.1fs', round, last_count or 0, last_seconds or 0)
+    local where = page_text(p.page, p.pages) .. (p.queries > 1 and ', search ' .. p.query .. ' of ' .. p.queries or '')
+    if seconds then
+        return 'Waiting', floor(seconds) .. 's for ' .. what .. ': ' .. where
+    end
+    local read = p.name and '  ·  ' .. p.name .. (p.others > 0 and ' and ' .. p.others .. ' more' or '') or ''
+    return 'Searching', where .. read
+end
+
+-- why the last round was cut short, until a round ends well; not for listings that only changed meanwhile
+function M.problem_text()
+    if problem and not problem.minor and running then
+        return (problem.at_end and 'Last round was incomplete: ' or 'Last round stopped at ' .. page_text(problem.page, problem.pages) .. ': ') .. problem.text
+    end
+end
+
+-- the second line: how far, how fast and how long
+function M.progress_text()
+    local p = progress
+    local parts = {}
+    if not running then
+        if rounds_total > 0 or checked_total > 0 then
+            tinsert(parts, 'Checked ' .. number(checked_total) .. ' auctions in ' .. rounds_total .. (rounds_total == 1 and ' round' or ' rounds'))
+        end
+    elseif p then
+        tinsert(parts, 'Round ' .. (active and rounds_total + 1 or max(1, rounds_total)))
+        local left = seconds_left()
+        if left then
+            tinsert(parts, 'about ' .. duration(left) .. ' left')
+        elseif p.ended and last_seconds then
+            tinsert(parts, 'took ' .. duration(last_seconds))
+        end
+        tinsert(parts, number(p.auctions) .. (p.total and p.queries == 1 and ' of ' .. number(p.total) or '') .. ' auctions')
+        local speed = rate(p)
+        if speed then
+            tinsert(parts, number(max(1, speed)) .. '/s')
+        end
+        tinsert(parts, number(checked_total) .. ' in all')
+    end
+    return table.concat(parts, '  ·  ')
+end
+
+-- how full the bar is: only what was really read or checked
+function M.progress_value()
+    local p = progress
+    if not running or not active or not p then
+        return 0
+    elseif checking and checking.total > 0 then
+        return checking.done / checking.total
+    elseif not p.pages then
+        return (p.query - 1) / p.queries
+    end
+    return (p.query - 1 + (p.query_pages or 0) / p.pages) / p.queries
+end
+
+function M.found_text()
+    if not running and rounds_total == 0 and found_total == 0 then
+        return ''
+    end
+    return 'Found ' .. found_round .. ' this round, ' .. found_total .. ' since Start'
+        .. (found_at and ', the last ' .. (GetTime() - found_at < 5 and 'just now' or duration(GetTime() - found_at) .. ' ago') or '')
+end
+
+function M.progress_details()
+    local lines = {}
+    if timed then
+        tinsert(lines, 'Last full round: ' .. number(timed.auctions) .. ' auctions on ' .. number(timed.pages) .. (timed.pages == 1 and ' page' or ' pages') .. ' in ' .. duration(timed.seconds))
+    else
+        tinsert(lines, 'The time left shows once one full round was timed.')
+    end
+    if answers.count > 0 then
+        tinsert(lines, format('Server answers: %.1fs on average, %.1fs at most', answers.seconds / answers.count, answers.slowest))
+    end
+    if problem then
+        tinsert(lines, 'Last round: ' .. problem.text .. ' (' .. page_text(problem.page, problem.pages) .. ')')
+    end
+    tinsert(lines, 'The bar fills with the pages read. It stands still, gray, while the server is slow.')
+    return table.concat(lines, '\n')
 end
 
 -- buying

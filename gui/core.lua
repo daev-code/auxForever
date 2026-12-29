@@ -546,7 +546,8 @@ function M.set_default(btn)
     apply_look(btn, 'default')
 end
 
--- Local change: a tooltip after a short wait, so it does not flash up while the mouse passes by
+-- Local change: a tooltip after a short wait, so it does not flash up while the mouse passes by.
+-- text may be a function that gives the text of the moment.
 TIP_DELAY = .6
 function M.delayed_tip(widget, title, text, note)
     local hover = 0
@@ -557,7 +558,7 @@ function M.delayed_tip(widget, title, text, note)
             if this ~= hover or not self:IsVisible() then return end
             GameTooltip:SetOwner(self, 'ANCHOR_BOTTOM')
             GameTooltip:AddLine(title)
-            GameTooltip:AddLine(text, 1, 1, 1, true)
+            GameTooltip:AddLine(type(text) == 'function' and text() or text, 1, 1, 1, true)
             if note then GameTooltip:AddLine(note, .6, .6, .6, true) end
             GameTooltip:Show()
         end)
