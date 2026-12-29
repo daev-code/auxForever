@@ -564,15 +564,16 @@ do
     price_note = label
 end
 do
-    -- auxForever (0.5, FB-003): what happened to the last post, or why Post is faded; left column,
-    -- under Duration, above the line
+    -- auxForever (0.5, FB-003): what happened to the last post, or why Post is faded; at the
+    -- bottom of the middle column, right beside the button (local change: was under Duration)
     local label = gui.label(frame.parameters, gui.font_size.small)
-    label:SetJustifyH('LEFT')
-    label:SetJustifyV('TOP')
+    label:SetJustifyH('RIGHT')
+    label:SetJustifyV('MIDDLE')
     -- two lines when needed (a gui.label is one line by default, which cut the text off, build 2)
     label:SetWordWrap(true)
-    label:SetPoint('TOPLEFT', frame.parameters, 'TOPLEFT', LEFT_X + 2, ROW2 - 32)
-    label:SetPoint('BOTTOMRIGHT', frame.parameters, 'TOPLEFT', PRICE_X - 28, -180)
+    label:SetPoint('BOTTOMLEFT', frame.parameters, 'BOTTOMLEFT', PRICE_X, 5)
+    label:SetPoint('BOTTOMRIGHT', frame.parameters, 'BOTTOMRIGHT', RECEIPT_X - 24, 5)
+    label:SetHeight(42)
     post_message = label
 end
 
@@ -722,14 +723,11 @@ function M.layout_parameters(commodity)
     at(stack_size_input, ROW1, COUNT_X)
     at(stack_count_input, commodity and ROW2 or ROW1, COUNT_X)
     at(duration_dropdown, commodity and ROW3 or ROW2, DURATION_X)
-    post_message:ClearAllPoints()
-    post_message:SetPoint('TOPLEFT', frame.parameters, 'TOPLEFT', LEFT_X + 2, (commodity and ROW3 or ROW2) - 30)
-    post_message:SetPoint('BOTTOMRIGHT', frame.parameters, 'TOPLEFT', PRICE_X - 20, -184)
-    -- the note fills the middle column, between the two dividers
+    -- the note fills the middle column, between the two dividers, down to the post message
     local function note(y)
         price_note:ClearAllPoints()
         price_note:SetPoint('TOPLEFT', frame.parameters, 'TOPLEFT', PRICE_X, y)
-        price_note:SetPoint('BOTTOMRIGHT', frame.parameters, 'BOTTOMRIGHT', RECEIPT_X - 28, 10)
+        price_note:SetPoint('BOTTOMRIGHT', frame.parameters, 'BOTTOMRIGHT', RECEIPT_X - 28, 50)
     end
     if commodity then
         stack_count_input.caption:SetText('Stacks')
