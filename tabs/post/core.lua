@@ -1339,7 +1339,8 @@ function quantity_update(maximize_count)
     if selected_item then
         local location = selected_item.item_location
         local max_stack_count = selected_item.count
-        if location and location:IsValid() and C_Item.DoesItemExist(location) then
+        -- Local change: the game answers for one bag stack here, so stackable items go by what is in the bags
+        if not sold_in_stacks(selected_item) and location and location:IsValid() and C_Item.DoesItemExist(location) then
             max_stack_count = min(max_stack_count, max(1, C_AuctionHouse.GetAvailablePostCount(location)))
         end
         if sold_in_stacks(selected_item) then
