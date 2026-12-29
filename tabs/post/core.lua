@@ -812,8 +812,8 @@ local function get_stack(b)
             b.making = true
             refresh = true
             local made
-            -- one at a time, as aux did in the old client; all that fit when each one waits for a click
-            stack.arrange(b.key, b.size, b.by_click and b.count - b.done or 1, function(n, why)
+            -- one at a time, as aux did in the old client, so it takes one free slot at most
+            stack.arrange(b.key, b.size, 1, function(n, why)
                 made, reason = n, why
             end)
             while not made do aux.coro_wait() end
@@ -919,7 +919,7 @@ function run_batch(in_click)
                 b.by_click = true
                 if outcome == 'blocked' then
                     posts_need_click = true
-                    show_post_message('The game wants a click for every stack. The rest stays ready.', aux.color.gold)
+                    show_post_message('The game wants a click for every stack. The next one is made after each click.', aux.color.gold)
                 else
                     -- a click tells whether it was that or something else
                     b.unsure = true
