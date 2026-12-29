@@ -281,17 +281,21 @@ end
 
 function update_continuation()
     local search = current_search()
+    local anchor = search.continuation and resume_button or start_button
+    -- Local change: the Fast / Full switch only shows when it's turned on in Settings
+    local switch = aux.account_data and aux.account_data.fast_search and true or false
+    fast_button:SetShown(switch)
+    full_button:SetShown(switch)
     full_button:ClearAllPoints()
     if search.continuation then
         resume_button:SetText(search.mode == LIVE_MODE and 'Resume live' or 'Resume')
         resume_button:SetWidth(search.mode == LIVE_MODE and 100 or 80)
         resume_button:Show()
-        full_button:SetPoint('RIGHT', resume_button, 'LEFT', -4, 0)
     else
         resume_button:Hide()
-        full_button:SetPoint('RIGHT', start_button, 'LEFT', -4, 0)
     end
-    search_box:SetPoint('RIGHT', fast_button, 'LEFT', -4, 0)
+    full_button:SetPoint('RIGHT', anchor, 'LEFT', -4, 0)
+    search_box:SetPoint('RIGHT', switch and fast_button or anchor, 'LEFT', -4, 0)
 end
 
 -- auxForever: the Fast / Full switch next to Search; the choice is kept
@@ -303,6 +307,7 @@ end
 function M.update_fast_switch()
     gui.style_choice(fast_button, not aux.account_data.full_search)
     gui.style_choice(full_button, aux.account_data.full_search)
+    update_continuation()
 end
 
 function discard_continuation()
@@ -855,7 +860,7 @@ end
 -- on the list since 0.8.2 (FB-025, util/filter.lua uses_tooltip).
 -- Returns whether the search is fast, and why not when a condition is the reason.
 function M.fast_choice(queries)
-    if aux.account_data.full_search then
+    if aux.account_data.full_search or not aux.account_data.fast_search then
         return false
     end
     for _, query in ipairs(queries) do

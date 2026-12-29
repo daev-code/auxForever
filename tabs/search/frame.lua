@@ -178,7 +178,7 @@ do
     fast:SetPoint('RIGHT', full, 'LEFT', -2, 0)
     full:SetScript('OnClick', function() set_full_search(true) end)
     full:SetScript('OnEnter', function(self)
-        tooltip(self, 'Full', 'Reads every auction of every item, as aux always did. Slow on big searches.')
+        tooltip(self, 'Full', 'Reads every auction of every item, as aux always did.')
     end)
     full:SetScript('OnLeave', function() GameTooltip:Hide() end)
     full_button = full

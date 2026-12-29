@@ -499,6 +499,11 @@ do
         end
         refresh()
     end
+    function M.set_fast_search(on)
+        account_data.fast_search = on and true or false
+        search.update_fast_switch()
+        refresh()
+    end
     function M.set_crafting_cost(on)
         account_data.crafting_cost = on and true or false
         if search.refresh_cost_line then
@@ -675,7 +680,7 @@ do
 
         -- left column: Posting, Buying and General. Moves up when no reload is waiting (see refresh).
         local posting = CreateFrame('Frame', nil, parent)
-        gui.set_size(posting, column, 312)
+        gui.set_size(posting, column, 348)
         section(posting, 0, 0, 'POSTING')
         local length_row = row(posting, 0, -16, 30, 'Default duration',
             nil, {'How long new auctions last unless you pick another length on the Post tab.', '/aux post duration'})
@@ -743,6 +748,14 @@ do
         companion_switch:SetPoint('RIGHT', 0, 0)
         companion_switch.on_click = function()
             set_companion_prices(account_data.companion_prices == false)
+        end
+
+        local fast_row = row(posting, 0, -308, 36, 'Fast / Full switch', 'Next to Search on the Search tab',
+            {'Shows the choice between Fast (each item once, with its lowest price) and Full (every auction). Off: searches are always Full.'})
+        local fast_switch = gui.switch(fast_row)
+        fast_switch:SetPoint('RIGHT', 0, 0)
+        fast_switch.on_click = function()
+            set_fast_search(not account_data.fast_search)
         end
 
         -- right column: tooltip lines (per character; ANCHOR_LEFT keeps hover tooltips inside the window)
@@ -815,6 +828,7 @@ do
             right_click_switch:SetChecked(account_data.right_click_post and true or false)
             auto_scan_switch:SetChecked(account_data.auto_full_scan and true or false)
             crafting_switch:SetChecked(account_data.crafting_cost ~= false)
+            fast_switch:SetChecked(account_data.fast_search and true or false)
             local comp_on = account_data.companion_prices ~= false
             companion_switch:SetChecked(comp_on)
             local history = require 'aux.core.history'
@@ -844,6 +858,7 @@ do
             right_click_post_switch = right_click_switch,
             auto_full_scan_switch = auto_scan_switch,
             crafting_cost_switch = crafting_switch,
+            fast_search_switch = fast_switch,
             companion_prices_switch = companion_switch,
             tooltip_boxes = tooltip_switches,
         }
@@ -884,6 +899,7 @@ do
     M.right_click_post_switch = ah_view.right_click_post_switch
     M.auto_full_scan_switch = ah_view.auto_full_scan_switch
     M.crafting_cost_switch = ah_view.crafting_cost_switch
+    M.fast_search_switch = ah_view.fast_search_switch
     M.companion_prices_switch = ah_view.companion_prices_switch
     M.tooltip_boxes = ah_view.tooltip_boxes
 

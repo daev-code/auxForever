@@ -597,7 +597,10 @@ function event.AUX_LOADED()
         -- 0.9.1 (FB-023, Kortan; Tyler 2026-11-22): opt-in cross-character inventory tracking (starts off)
         alt_inventory = false,
         shopping_count_alts = false,
-        full_search = false,
+        -- Local change: the server sends full results just as fast, so Full is the default and the
+        -- Fast / Full switch is hidden unless this is turned on in Settings
+        full_search = true,
+        fast_search = false,
         sniper_percent = 60,
         sniper_profit = 500,
         sniper_sound = true,
