@@ -246,6 +246,16 @@ do
     hide_checkbox = checkbox
 end
 
+do
+    -- between the item and the sliders: what these stacks leave in the bags
+    local label = gui.label(frame.parameters, gui.font_size.small)
+    label:SetPoint('TOPLEFT', LEFT_X, -43)
+    label:SetPoint('RIGHT', frame.parameters, 'LEFT', PRICE_X - 20, 0)
+    label:SetJustifyH('LEFT')
+    label:SetWordWrap(false)
+    leftover_label = label
+end
+
 -- a number with a slider, - and +; everything is a child of the edit box so it shows and hides with
 -- it. The box holds the value, the slider follows it and sets it. The wheel works on both.
 local function stepper(caption_text)

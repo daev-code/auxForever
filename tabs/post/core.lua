@@ -1026,6 +1026,15 @@ function M.batch_progress()
     return (batch.making and 'Making stack ' or 'Posting ') .. of .. '...'
 end
 
+-- how many stay in the bags after the stacks shown (or the rest of a running batch) are posted
+function M.leftover_text(held, size, count)
+    if batch then
+        size, count = batch.size, batch.count - batch.done
+    end
+    local left = held - size * count
+    return left > 0 and aux.color.gold(left .. " left over, won't be posted") or ''
+end
+
 -- what one click on Post does, for stackable items
 function M.stacks_button_text(size, count, unit_price)
     if batch then
@@ -1172,6 +1181,7 @@ function update_item_configuration()
         item.name:SetTextColor(aux.color.label.enabled())
         item.name:SetText('No item selected')
         item_detail:SetText('Pick an item on the left, or drop one here')
+        leftover_label:SetText('')
 
         unit_start_price_input:Hide()
         unit_buyout_price_input:Hide()
@@ -1210,6 +1220,7 @@ function update_item_configuration()
             item.count:SetText()
         end
         item_detail:SetText(selected_item.count .. ' in your bags')
+        leftover_label:SetText(sold_in_stacks(selected_item) and leftover_text(selected_item.count, stack_size_input:GetNumber(), stack_count_input:GetNumber()) or '')
 
         local quantity = post_quantity()
         local buyout = get_unit_buyout_price()
