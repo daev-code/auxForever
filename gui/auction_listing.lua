@@ -181,16 +181,18 @@ end
 local function quantity_column(title)
     return {
         title = title,
-        width = .065,
+        width = .085,
         align = 'CENTER',
         fill = function(cell, record, units, own_units, expandable)
             local text = units and units > 0 and units or '?'
-            -- so many stacks of so many
             local size = record.count or 1
-            if not expandable and size > 1 and not (record.fast or record.commodity) and units and units % size == 0 then
+            if expandable then
+                -- several prices folded into one row: all of them together
+                text = aux.color.link(text .. ' total')
+            elseif not (record.fast or record.commodity) and units and units % size == 0 then
+                -- so many stacks of so many: what one buyout gives you is the second number
                 text = units / size .. ' × ' .. size
             end
-            text = expandable and aux.color.link(text) or text
             if own_units and own_units > 0 then
                 text = text .. ' ' .. aux.color.yellow('(' .. own_units .. ')')
             end
@@ -216,16 +218,15 @@ function M.biddable(record)
 end
 
 -- Local change: the price of one item and of the whole stack side by side, instead of a right-click on the
--- title to switch. The stack columns stay empty for a single item, and hide when nothing is in stacks.
+-- title to switch.
 local function bid_column(per_item)
     return {
         title = per_item and 'Bid\n(per item)' or 'Bid\n(per stack)',
         bid = true,
         width = .11,
         align = 'RIGHT',
-        stack_price = not per_item,
         fill = function(cell, record)
-            if not per_item and (record.fast or record.commodity or (record.count or 1) <= 1) then
+            if not per_item and (record.fast or record.commodity) then
                 cell.text:SetText('')
                 return
             end
@@ -286,9 +287,8 @@ local function buyout_column(per_item)
         title = per_item and 'Buyout\n(per item)' or 'Buyout\n(per stack)',
         width = .11,
         align = 'RIGHT',
-        stack_price = not per_item,
         fill = function(cell, record)
-            if not per_item and (record.fast or record.commodity or (record.count or 1) <= 1) then
+            if not per_item and (record.fast or record.commodity) then
                 cell.text:SetText('')
                 return
             end
@@ -318,7 +318,7 @@ M.search_columns = {
             return sort_util.compare(record_a.name, record_b.name, desc)
         end,
     },
-    quantity_column('For sale'),
+    quantity_column('For sale\n(stacks × size)'),
     {
         title = 'Time\nLeft',
         width = .04,
@@ -391,7 +391,7 @@ M.bids_columns = {
             return sort_util.compare(record_a.name, record_b.name, desc)
         end,
     },
-    quantity_column('Quantity'),
+    quantity_column('Quantity\n(stacks × size)'),
     {
         title = 'Time\nLeft',
         width = .04,
@@ -520,7 +520,7 @@ local methods = {
     -- layouts (new rows, a new search) reuse that width instead of measuring, which can lag behind.
     ResizeColumns = function(self, content_width)
         local function column_width(cell)
-            return (cell.info.bid and self.hide_bid or cell.info.stack_price and self.hide_stacks) and 0 or cell.info.width
+            return (cell.info.bid and self.hide_bid) and 0 or cell.info.width
         end
         if content_width and content_width > 0 then
             self.content_width = content_width
@@ -532,7 +532,7 @@ local methods = {
             width = right - left
         end
         -- nothing changed since the last layout: no widget work (a drag resizes every frame)
-        local layout = width .. ':' .. tostring(self.hide_bid) .. ':' .. tostring(self.hide_stacks) .. ':' .. #self.rows
+        local layout = width .. ':' .. tostring(self.hide_bid) .. ':' .. #self.rows
         if layout == self.layout then return end
         self.layout = layout
         local weight = 0
@@ -836,13 +836,6 @@ local methods = {
 	        end
 	    end
 	    self.hide_bid = all_commodities
-	    self.hide_stacks = #records > 0
-	    for _, record in ipairs(records) do
-	        if not (record.fast or record.commodity) and (record.count or 1) > 1 then
-	            self.hide_stacks = false
-	            break
-	        end
-	    end
 	    for _, cell in pairs(self.headCells) do
 	        if cell.info and cell.info.dynamic_slots then
 	            local title = (has_container and not has_ilvl) and 'Slots' or 'iLvl'

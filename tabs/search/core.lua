@@ -75,6 +75,7 @@ function set_subtab(tab)
     elseif tab == SAVED then
         frame.saved:Show()
     elseif tab == FILTER then
+        fill_categories()
         frame.filter:Show()
         load_builder()
     elseif tab == SHOPPING and frame.shopping then

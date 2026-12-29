@@ -472,7 +472,30 @@ function exact_update()
     update_slot_dropdown()
 end
 
+local filled -- how many categories the Category box was made with
+
+-- Local change: the boxes were only filled while the game loads its own auction house window. When that was
+-- missed, or something before it failed, they stayed empty. Now also when the Filter Builder opens.
+function M.fill_categories()
+    if not AuctionCategories then
+        pcall(compat_load_auction_house_ui)
+    end
+    if filled and filled == #(AuctionCategories or empty) then
+        return
+    end
+    local was_loading = loading
+    loading = true
+    initialize_class_dropdown()
+    initialize_subclass_dropdown()
+    initialize_slot_dropdown()
+    if not quality_dropdown:GetIndex() then
+        initialize_quality_dropdown()
+    end
+    loading = was_loading
+end
+
 function initialize_class_dropdown()
+    filled = #(AuctionCategories or empty)
     local options = {ALL}
     for _, category in ipairs(AuctionCategories or empty) do
         tinsert(options, category.name)

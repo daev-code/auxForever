@@ -376,7 +376,7 @@ function update_auction_listing(listing, records, reference)
 			local price_color = tonumber(tostring(undercut(record, stack_size_input:GetNumber(), listing == 'bid'))) < reference and aux.color.red
 			local price = record.unit_price * (listing == 'bid' and aux.account_data.post_bid == 'stack' and record.stack_size or 1)
 			-- stacks and their size for sale at this price (yours in green)
-			local units = (record.stack_size or 1) > 1 and record.count .. ' × ' .. record.stack_size or record.count
+			local units = record.stack_price and record.count .. ' × ' .. record.stack_size or record.count * (record.stack_size or 1)
 			tinsert(rows, {
 				cols = {
                 { value = record.own and aux.color.green(units) or units },
@@ -387,7 +387,7 @@ function update_auction_listing(listing, records, reference)
 				record = record,
             })
 			if listing == 'buyout' then
-				local whole = (record.stack_size or 1) > 1 and (record.stack_price or record.unit_price * record.stack_size)
+				local whole = record.stack_price
 				tinsert(rows[#rows].cols, 4, { value = whole and money.to_string(whole, true) or '' })
 			end
 		end

@@ -131,7 +131,7 @@ buyout_listing = listing.new(frame.buyout_listing)
 -- auxForever: same structure as the other tables: units for sale (aux's Auctions and Stack Size
 -- in one), time left, price, and its share of the usual price
 buyout_listing:SetColInfo{
-    {name='For sale', width=.16, align='CENTER'},
+    {name='Stacks × size', width=.16, align='CENTER'},
     {name='Time Left', width=.14, align='CENTER'},
     {name='Per item', width=.27, align='RIGHT'},
     {name='Per stack', width=.27, align='RIGHT'},
@@ -757,7 +757,7 @@ function M.apply_bid_layout()
         frame.buyout_listing:SetPoint('TOPLEFT', frame.parameters, 'BOTTOM', 1.25, -2.5)
         frame.buyout_listing:SetPoint('BOTTOMRIGHT', 0, 0)
         buyout_listing:SetColInfo{
-            {name='For sale', width=.18, align='CENTER'},
+            {name='Stacks\n× size', width=.18, align='CENTER'},
             {name='Time\nLeft', width=.13, align='CENTER'},
             {name='Buyout\n(per item)', width=.27, align='RIGHT'},
             {name='Buyout\n(per stack)', width=.27, align='RIGHT'},
@@ -770,7 +770,7 @@ function M.apply_bid_layout()
         frame.buyout_listing:SetPoint('BOTTOMLEFT', frame.inventory, 'BOTTOMRIGHT', 2.5, 0)
         frame.buyout_listing:SetPoint('BOTTOMRIGHT', 0, 0)
         buyout_listing:SetColInfo{
-            {name='For sale', width=.16, align='CENTER'},
+            {name='Stacks × size', width=.16, align='CENTER'},
             {name='Time Left', width=.14, align='CENTER'},
             {name='Per item', width=.27, align='RIGHT'},
             {name='Per stack', width=.27, align='RIGHT'},
