@@ -355,7 +355,8 @@ do
         end
     end)
     editbox.enter = function() editbox:ClearFocus() end
-    editbox.change = function(self)
+    editbox.change = function(self, is_user_input)
+        if is_user_input then leave_exact() end
 	    local valid_level = valid_level(self:GetText())
 	    if tostring(valid_level) ~= self:GetText() then
             self:SetText(valid_level or '')
@@ -381,7 +382,8 @@ do
         end
     end)
     editbox.enter = function() editbox:ClearFocus() end
-    editbox.change = function(self)
+    editbox.change = function(self, is_user_input)
+        if is_user_input then leave_exact() end
 	    local valid_level = valid_level(self:GetText())
 	    if tostring(valid_level) ~= self:GetText() then
             self:SetText(valid_level or '')
@@ -396,7 +398,10 @@ end
 do
     local checkbox = gui.checkbox(frame.filter)
     checkbox:SetPoint('LEFT', max_level_input, 'RIGHT', 14, 0)
-    checkbox:SetScript('OnClick', function() sync_builder() end)
+    checkbox:SetScript('OnClick', function()
+        leave_exact()
+        sync_builder()
+    end)
     local label = gui.label(checkbox, gui.font_size.small)
     label:SetPoint('BOTTOMLEFT', checkbox, 'TOPLEFT', -2, 1)
     label:SetText('I can use')
@@ -448,7 +453,10 @@ do
 end
 do
     local dropdown = gui.dropdown(frame.filter)
-    dropdown.selection_change = function() sync_builder() end
+    dropdown.selection_change = function()
+        leave_exact()
+        sync_builder()
+    end
     dropdown.enter = dropdown.ClearFocus
     dropdown:SetPoint('TOPLEFT', subclass_dropdown, 'BOTTOMLEFT', 0, -FILTER_SPACING)
     dropdown:SetWidth(296)
@@ -466,7 +474,10 @@ do
 end
 do
     local dropdown = gui.dropdown(frame.filter)
-    dropdown.selection_change = function() sync_builder() end
+    dropdown.selection_change = function()
+        leave_exact()
+        sync_builder()
+    end
     dropdown.enter = dropdown.ClearFocus
     dropdown:SetPoint('TOPLEFT', slot_dropdown, 'BOTTOMLEFT', 0, -FILTER_SPACING)
     dropdown:SetWidth(296)
@@ -487,6 +498,11 @@ do
     label:SetPoint('BOTTOMLEFT', dropdown, 'TOPLEFT', -2, 1)
     label:SetText('Rarity, at least')
     quality_dropdown = dropdown
+    local note = gui.label(frame.filter, gui.font_size.small)
+    note:SetPoint('TOPLEFT', dropdown, 'BOTTOMLEFT', 0, -12)
+    note:SetWidth(300)
+    note:SetJustifyH('LEFT')
+    exact_note = note
 end
 gui.vertical_line(frame.filter, 332)
 tables = {}

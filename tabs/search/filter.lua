@@ -462,14 +462,21 @@ end
 
 function exact_update()
     for name in aux.iter('min_level_input', 'max_level_input', 'usable_checkbox', 'class_dropdown', 'subclass_dropdown', 'slot_dropdown', 'quality_dropdown') do
-        if blizzard_query.exact then
-            _M[name]:Hide()
-        else
-            _M[name]:Show()
-        end
+        -- Local change: faded instead of hidden, which looked as if there were no categories
+        _M[name]:Show()
+        _M[name]:SetAlpha(blizzard_query.exact and .4 or 1)
     end
     update_subclass_dropdown()
     update_slot_dropdown()
+    exact_note:SetText(blizzard_query.exact and 'Exact finds one item by its name, so level, category and rarity are not used. Choose one of them to turn Exact off.' or '')
+end
+
+-- the player chose something that an exact search does not use
+function M.leave_exact()
+    if not loading and blizzard_query.exact then
+        exact_checkbox:SetChecked(false)
+        exact_update()
+    end
 end
 
 local filled -- how many categories the Category box was made with
@@ -505,6 +512,7 @@ function initialize_class_dropdown()
 end
 
 function class_selection_change()
+    leave_exact()
     initialize_subclass_dropdown()
     sync_builder()
 end
@@ -525,6 +533,7 @@ function initialize_subclass_dropdown()
 end
 
 function subclass_selection_change()
+    leave_exact()
     initialize_slot_dropdown()
     sync_builder()
 end
