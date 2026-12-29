@@ -213,16 +213,31 @@ local function item_exists(item_id)
     return true
 end
 
+-- seconds after login before the walk starts, and milliseconds of one frame it may use
+local WALK_DELAY, WALK_MS = 10, 1
+
 function fetch_item_data()
     aux.coro_thread(function()
         local items, unused = aux.account_data.items, aux.account_data.unused_item_ids
+        -- Local change: starts when the game has settled after loading, and pauses by the clock. It
+        -- paused every 500 numbers; with items the game already knows, that was 500 tooltips a frame.
+        local ready = GetTime() + WALK_DELAY
+        while GetTime() < ready do
+            aux.coro_wait()
+        end
+        local clock = debugprofilestop
+        local started = clock and clock()
+        local function pause()
+            aux.coro_wait()
+            started = clock and clock()
+        end
         for item_id = MIN_ITEM_ID, MAX_ITEM_ID do
             if not items[item_id] and not unused[item_id] and item_exists(item_id) and not process_item(item_id) then
                 for i = 1, 7 do
-                    aux.coro_wait()
+                    pause()
                 end
-            elseif item_id % 500 == 0 then
-                aux.coro_wait()
+            elseif clock and clock() - started >= WALK_MS or not clock and item_id % 20 == 0 then
+                pause()
             end
         end
         item_walk_done = true

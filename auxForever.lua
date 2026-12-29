@@ -100,6 +100,22 @@ function M.full_scan_reminder(last, now)
     return 'Last ' .. scan .. ': ' .. age .. '. Run one on each visit to the auction house to keep your tooltip prices current.'
 end
 
+-- Local change: runs one step of a search; when it fails, says so once in chat and carries on.
+do
+    local told = {}
+    function M.guard(what, f, ...)
+        local function finish(ok, ...)
+            if ok then return ... end
+            local message = tostring((...))
+            if not told[what] then
+                told[what] = true
+                print('Problem with ' .. what .. ': ' .. message)
+            end
+        end
+        return finish(pcall(f, ...))
+    end
+end
+
 -- one character's saved settings with the defaults filled in. 0.8.2 (FB-035): the tooltip lines are
 -- filled in one by one, so a line added later (Usually) starts on for a character that already had
 -- tooltip settings (assign only fills what is missing at its own level)
@@ -606,6 +622,12 @@ function event.AUX_LOADED()
     -- 0.9.1 (FB-065, marcus4555; E12 Seen 2026-11-25): Forever shares one auction house across all
     -- backend subrealms in a region + ruleset, GetRealmName() returns "" since build 1.60.1.71037,
     -- and UnitName('player') returns first, surname separated by CHARACTERNAME_SURNAME_SEPARATOR.
+    -- Local change: item data saved from the 1.12-style functions (compat.lua) is dropped once.
+    if not account_data.modern_items then
+        account_data.modern_items = true
+        account_data.items, account_data.item_ids = {}, {}
+        account_data.unused_item_ids, account_data.auctionable_items = {}, {}
+    end
     local realm = realm_key()
     local full_name, first_name = player_name()
     local faction = UnitFactionGroup('player') or ''

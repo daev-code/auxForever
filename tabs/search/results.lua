@@ -826,10 +826,9 @@ function start_search(queries, continuation)
         end,
         on_abort = function()
             aux.status_bar:update_status(1, 1)
-            if search.redraw_due then
-                search.redraw_due = nil
-                search.table:SetDatabase()
-            end
+            -- local change: what was read before the stop is always drawn
+            search.redraw_due = nil
+            aux.guard('drawing the results', search.table.SetDatabase, search.table)
 
             if current_query then
                 search.continuation = { current_query, current_page + 1 }

@@ -210,7 +210,7 @@ function M.start(params)
         -- background scans (Sniper rounds, the Auctions tab's price check) set quiet: no chat lines
         timing = aux.account_data.debug_timing and not params.quiet and new_timing() or nil
         scan()
-    end, function()
+    end, function(message)
         -- an error stopped the scan: end it as if stopped, so nothing waits for it forever
         if state and state == scan_state then
             gateway.abandon(state.id)
@@ -220,7 +220,7 @@ function M.start(params)
             local on_abort = state.params.on_abort
             state = nil
             timing = nil
-            aux.print('The search stopped because of an error. Please send the error text (BugSack) to the author.')
+            aux.print('The search stopped because of an error: ' .. tostring(message))
             do (on_abort or pass)() end
         end
     end)
@@ -714,9 +714,9 @@ end
 function process_auction(auction, page, total, collector)
     -- a fast mode row only knows the lowest price, which may be a bid: it is not price history
     if not auction.fast then
-        history.process_auction(auction)
+        aux.guard('price history', history.process_auction, auction)
         if collector then
-            history.collect(collector, auction)
+            aux.guard('price history', history.collect, collector, auction)
         end
     end
     auction.page = page

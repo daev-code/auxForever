@@ -905,9 +905,9 @@ local methods = {
                     local column = self.columns[sort.index]
                     local ordering
                     if a.children and column.row_cmp then
-                        ordering = column.row_cmp(a, b, sort.descending)
+                        ordering = aux.guard('sorting column ' .. sort.index, column.row_cmp, a, b, sort.descending) or sort_util.EQ
                     else
-                        ordering = column.cmp and column.cmp(record_a, record_b, sort.descending) or sort_util.EQ
+                        ordering = column.cmp and aux.guard('sorting column ' .. sort.index, column.cmp, record_a, record_b, sort.descending) or sort_util.EQ
                     end
 
                     if ordering == sort_util.LT then
@@ -962,7 +962,7 @@ local methods = {
         row.expandKey = expandKey
 
         for i, column in pairs(self.columns) do
-	        column.fill(row.cells[i], record, units, own_units, expandable, indented)
+	        aux.guard('showing column ' .. i, column.fill, row.cells[i], record, units, own_units, expandable, indented)
         end
     end,
 

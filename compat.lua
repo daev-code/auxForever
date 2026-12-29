@@ -14,13 +14,15 @@ local function shim(name, replacement)
     end
 end
 
-shim('GetItemInfo', C_Item and C_Item.GetItemInfo)
-shim('GetItemQualityColor', C_Item and C_Item.GetItemQualityColor)
+-- Local change: this client also has global functions with these names that answer the way 1.12 did
+-- (short links, no item level, a colour with |c in front), so the modern ones are always used.
+compat.GetItemInfo = C_Item and C_Item.GetItemInfo or nil
+compat.GetItemQualityColor = C_Item and C_Item.GetItemQualityColor or nil
 shim('GetCoinTextureString', C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString)
-shim('PlaySound', C_Sound and C_Sound.PlaySound)
+compat.PlaySound = C_Sound and C_Sound.PlaySound or nil
 shim('NumberFont_Normal_Med', _G.NumberFontNormal or _G.GameFontHighlightSmall)
 
-if _G.GetMerchantItemInfo == nil and C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
     compat.GetMerchantItemInfo = function(index)
         local info = C_MerchantFrame.GetItemInfo(index)
         if info then
