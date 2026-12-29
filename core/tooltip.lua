@@ -204,7 +204,18 @@ function M.age_suffix(age, age_seconds)
     return '  ' .. color(text)
 end
 
+-- Local change: aux's price lines are quieter than the item's own text: every color in them is darkened
+function M.muted(text)
+    return (gsub(text, '|c[fF][fF](%x%x)(%x%x)(%x%x)', function(r, g, b)
+        local function dark(part) return floor(tonumber(part, 16) * .62 + .5) end
+        return format('|cff%02x%02x%02x', dark(r), dark(g), dark(b))
+    end))
+end
+
 function extend_tooltip(tooltip, link, quantity, data)
+    local function add_price(text)
+        tooltip:AddLine(muted(text), .5, .5, .45)
+    end
     local item_id, suffix_id = info.parse_link(link)
     -- 0.9 (FB-058, jebbush; Tyler): full stack by default, hold Shift for 1 item.
     -- Turning /aux tooltip stack off restores 1 item by default and Shift for the stack.
@@ -284,10 +295,10 @@ function extend_tooltip(tooltip, link, quantity, data)
             end
             -- (0.8.2 build 6, Tyler: "I dont want to put shift instructions in the tooltip": the
             -- "Shift for 20" hint of build 1 is gone; Shift still shows a stack's prices)
-            tooltip:AddLine('Value: ' .. (latest and coins(latest * quantity) .. share .. per .. age_suffix(age, age_seconds) or UNKNOWN), aux.color.tooltip.value())
+            add_price('Value: ' .. (latest and coins(latest * quantity) .. share .. per .. age_suffix(age, age_seconds) or UNKNOWN))
         end
         if settings.usual then
-            tooltip:AddLine('Usual: ' .. (value and coins(value * quantity) .. per or UNKNOWN), aux.color.tooltip.value())
+            add_price('Usual: ' .. (value and coins(value * quantity) .. per or UNKNOWN))
         end
         if settings.daily then
             local market_value = history.market_value(item_key)
@@ -296,21 +307,21 @@ function extend_tooltip(tooltip, link, quantity, data)
                 share = ' (' .. gui.percentage_historical(aux.round(market_value / value * 100)) .. ')'
             end
             if settings.money_icons then
-                tooltip:AddLine('Today: ' .. (market_value and GetCoinTextureString(market_value * quantity) .. per .. share or UNKNOWN), aux.color.tooltip.value())
+                add_price('Today: ' .. (market_value and GetCoinTextureString(market_value * quantity) .. per .. share or UNKNOWN))
             else
-                tooltip:AddLine('Today: ' .. (market_value and money.to_string2(market_value * quantity) .. per .. share or UNKNOWN), aux.color.tooltip.value())
+                add_price('Today: ' .. (market_value and money.to_string2(market_value * quantity) .. per .. share or UNKNOWN))
             end
         end
         if settings.listed then
             local listed = history.latest_units and history.latest_units(item_key)
             if listed and listed > 0 then
-                tooltip:AddLine('Listed: ' .. format_count(listed), aux.color.tooltip.value())
+                add_price('Listed: ' .. format_count(listed))
             end
         end
         if settings.avg_buy then
             local avg_buy = require('aux.core.ledger').smart_avg_buy(item_key)
             if avg_buy and avg_buy > 0 then
-                tooltip:AddLine('Your Avg Buy: ' .. coins(avg_buy * quantity) .. per, aux.color.tooltip.value())
+                add_price('Your Avg Buy: ' .. coins(avg_buy * quantity) .. per)
             end
         end
     end

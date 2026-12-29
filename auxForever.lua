@@ -127,7 +127,7 @@ TOOLTIP_DEFAULTS = {
     crate = true, -- 0.8.2.1 build 7 (FB-041): the Waylaid Crate lines, now with a switch
     -- 0.9 (FB-058, jebbush; Tyler): full stack by default, hold Shift for 1 item
     stack = true,
-    merchant_sell = true,
+    merchant_sell = false, -- local change: the game's own tooltip already shows the sell price
     merchant_buy = false,
     daily = false,
     disenchant_value = false,
@@ -140,6 +140,11 @@ TOOLTIP_DEFAULTS = {
 }
 function M.character_settings(saved)
     assign(saved, {bid_auction_ids = {}, tooltip = {}})
+    -- local change: turned off once for characters that had it on by default
+    if not saved.tooltip.vendor_line_off then
+        saved.tooltip.vendor_line_off = true
+        saved.tooltip.merchant_sell = false
+    end
     assign(saved.tooltip, TOOLTIP_DEFAULTS)
     return saved
 end
