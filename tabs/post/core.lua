@@ -1143,7 +1143,11 @@ function M.stacks_button_text(size, count, unit_price)
         if batch.waiting then
             return 'Click to post ' .. (batch.done + 1) .. ' of ' .. batch.count
         end
-        return (batch.by_click or batch.stop) and 'Posting...' or 'Stop'
+        return (batch.by_click or batch.stop) and (batch.making and 'Making stack...' or 'Posting...') or 'Stop'
+    end
+    -- no stack of this size in the bags: the click makes one, the next click posts it
+    if aux.account_data.post_direct == false and stack.count_exact(selected_item.key, size) == 0 then
+        return count > 1 and 'Make first stack (' .. count .. ' × ' .. size .. ')' or 'Make a stack of ' .. size
     end
     local text = 'Post ' .. (count > 1 and count .. ' × ' or '') .. size
     if unit_price > 0 then
