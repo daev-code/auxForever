@@ -355,7 +355,7 @@ do
         end
     end)
     for _, widget in ipairs{editbox, editbox.slider} do
-        gui.delayed_tip(widget, 'Stacks', 'How many auctions to post. One click on Post makes the stacks in your bags and lists them one after the other. Click again to stop.')
+        gui.delayed_tip(widget, 'Stacks', 'How many auctions to post. Each click on Post lists one stack.')
     end
     stack_count_input = editbox
 end

@@ -812,8 +812,22 @@ function M.stop_batch()
     refresh = true
 end
 
--- a stack of the right size, made first when there is none: its location, or nil and why not
-local function get_stack(b)
+-- Posting a few from a larger stack needs no splitting, so the first click posts too. Whether the auction
+-- house then lists the right stack is found out once, by the first such post, which is looked up in the
+-- listings: account_data.post_direct is true or false from then on.
+local function can_post_direct(b, in_click)
+    if not b.commodity or b.split or aux.account_data.post_direct == false then
+        return false
+    end
+    -- the test: in a click, and compared with the player's auctions from just before it
+    return aux.account_data.post_direct
+        or in_click and b.done == 0 and b.unit > 0 and listings_ready[b.key] and own_auctions[b.key] and true
+        or false
+end
+
+-- a stack of the right size, made first when there is none: its location, or nil and why not. The third
+-- value is true for a larger stack to post from.
+local function get_stack(b, in_click)
     local t0 = GetTime()
     while true do
         local location, reason
@@ -824,6 +838,11 @@ local function get_stack(b)
                 return location
             elseif reason ~= 'locked' and reason ~= 'invalid' then
                 return nil, 'failed'
+            end
+        elseif can_post_direct(b, in_click) then
+            location = stack.find_larger(b.key, b.size)
+            if location then
+                return location, nil, true
             end
         end
         if reason ~= 'locked' then
@@ -875,8 +894,9 @@ function run_batch(in_click)
             b.held = held
             local t0 = GetTime()
             local had_stack = stack.count_exact(b.key, b.size) > 0
-            local location, reason = get_stack(b)
-            in_click = in_click and had_stack and GetTime() == t0
+            local location, reason, direct = get_stack(b, in_click)
+            in_click = in_click and (had_stack or direct) and GetTime() == t0
+            local testing = direct and aux.account_data.post_direct == nil
             if b.stop then break end
             if not location then
                 return end_batch(NO_STACK[reason] or NO_STACK.failed)
@@ -887,8 +907,8 @@ function run_batch(in_click)
                 return
             end
 
-            if b.check then
-                stack_check = {key = b.key, size = b.size, total = b.unit * b.size}
+            if b.check or testing then
+                stack_check = {key = b.key, size = b.size, total = b.unit * b.size, direct = testing}
             end
             local clicked = in_click
             in_click = false
@@ -923,13 +943,29 @@ function run_batch(in_click)
                 if clicked and b.unsure then
                     posts_need_click = true
                 end
-                if b.check then
+                if b.check or testing then
                     b.check = nil
                     check_listing(b)
+                    if testing and aux.account_data.post_direct == false then
+                        return end_batch('That auction is wrong, cancel it on the Auctions tab.')
+                    elseif testing and not aux.account_data.post_direct then
+                        -- not found in the listings: not known yet, so the rest is split as before
+                        b.split = true
+                    end
                     if stacks_wrong then
                         return end_batch(stacks_wrong)
                     end
                 end
+            elseif posted > 0 and testing then
+                aux.account_data.post_direct = false
+                aux.print(posted .. ' left your bags instead of ' .. b.size .. '. aux splits stacks in your bags first again.')
+                return end_batch('That auction is wrong, cancel it on the Auctions tab.')
+            elseif testing and (outcome == 'blocked' or outcome == 'refused') then
+                -- certainly not posted: split, as before
+                stack_check = nil
+                aux.account_data.post_direct = false
+                b.by_click = true
+                show_post_message('The auction house does not take part of a stack. aux splits it first.', aux.color.gold)
             elseif posted > 0 then
                 stacks_wrong = 'Stopped: ' .. posted .. ' left your bags instead of ' .. b.size .. '. Check the Auctions tab.'
                 aux.print('Cancel that auction if its price is wrong. /reload to post stacks again.')
@@ -940,7 +976,7 @@ function run_batch(in_click)
                 b.by_click = true
                 if outcome == 'blocked' then
                     posts_need_click = true
-                    show_post_message('The game wants a click for every stack. The next one is made after each click.', aux.color.gold)
+                    show_post_message('The game wants a click for every stack.' .. (direct and '' or ' The next one is made after each click.'), aux.color.gold)
                 else
                     -- a click tells whether it was that or something else
                     b.unsure = true
@@ -948,6 +984,9 @@ function run_batch(in_click)
                 end
             else
                 stack_check = nil
+                if testing then
+                    aux.account_data.post_direct = false
+                end
                 if outcome == 'timeout' and not clicked then
                     posts_need_click = true
                 end
@@ -985,6 +1024,13 @@ function finish_stack_check(records)
     if right then
         aux.account_data.stacks_checked = true
         aux.print('Checked in the listings: ' .. check.size .. ' in one auction for ' .. money.to_string(check.total, true) .. '.')
+        if check.direct then
+            aux.account_data.post_direct = true
+            aux.print('Posting part of a stack works, so stacks are no longer split first.')
+        end
+    elseif right == false and check.direct then
+        aux.account_data.post_direct = false
+        aux.print('Listed as ' .. wrong.count .. ' for ' .. money.to_string(wrong.buyout_price, true) .. ', not ' .. check.size .. ' for ' .. money.to_string(check.total, true) .. '. aux splits stacks in your bags first again.')
     elseif right == false then
         stacks_wrong = 'Stopped: listed as ' .. wrong.count .. ' for ' .. money.to_string(wrong.buyout_price, true) .. ', not ' .. check.size .. ' for ' .. money.to_string(check.total, true) .. '.'
         aux.print('Look at it on the Auctions tab and cancel it if it is wrong. /reload to post stacks again.')

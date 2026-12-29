@@ -93,6 +93,18 @@ function M.find(item_key, size)
     end
 end
 
+-- the smallest stack with more than size in it that can be posted from now
+function M.find_larger(item_key, size)
+    local best
+    for slot in info.inventory() do
+        local item = info.container_item(unpack(slot))
+        if item and item.price_key == item_key and item.count > size and item.auctionable and not item.locked and (not best or item.count < best.count) then
+            best = item
+        end
+    end
+    return best and best.item_location
+end
+
 local function bag_slots(item_key)
     local slots, empties, max_stack, locked = {}, {}, 1, false
     for slot in info.inventory() do
