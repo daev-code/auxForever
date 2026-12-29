@@ -65,6 +65,16 @@ function M.stack_limit(item, available)
     return max(1, min(item.commodity and item.max_stack or 1, available))
 end
 
+-- the largest stack size that posts everything, in equal stacks
+function M.even_size(held, limit)
+    for size = min(held, limit), 2, -1 do
+        if held % size == 0 then
+            return size
+        end
+    end
+    return 1
+end
+
 -- what one stack is listed for
 function M.stack_price(unit_price, size)
     return round_price(unit_price) * size
@@ -1046,6 +1056,41 @@ function M.leftover_text(held, size, count)
     return left > 0 and aux.color.gold(left .. " left over, won't be posted") or ''
 end
 
+-- the Use all button: its size and number of stacks, nil when they are set already or cannot be
+local function use_all_plan()
+    if batch or not selected_item or not sold_in_stacks(selected_item) then
+        return
+    end
+    local held = selected_item.count
+    local size = even_size(held, stack_limit(selected_item, held))
+    if size ~= stack_size_input:GetNumber() or held / size ~= stack_count_input:GetNumber() then
+        return size, held / size
+    end
+end
+
+function use_all_click()
+    local size = use_all_plan()
+    if size then
+        stack_size_input:SetNumber(size)
+        quantity_update(true)
+    end
+end
+
+function use_all_tip()
+    local size, count = use_all_plan()
+    return 'Sets the largest stack size that posts everything in equal stacks, with none left over.'
+        .. (size and ' Now: ' .. count .. ' × ' .. size .. '.' or '')
+end
+
+function update_use_all()
+    if selected_item and sold_in_stacks(selected_item) then
+        use_all_button:Show()
+        if use_all_plan() then use_all_button:Enable() else use_all_button:Disable() end
+    else
+        use_all_button:Hide()
+    end
+end
+
 -- what one click on Post does, for stackable items
 function M.stacks_button_text(size, count, unit_price)
     if batch then
@@ -1183,6 +1228,7 @@ function M.post_quantity()
 end
 
 function update_item_configuration()
+    update_use_all()
     local summary = {posting_summary, total_summary, cut_label, cut_summary, receipt_line, net_label, net_summary, net_detail, profit_label, profit_summary, profit_hover, deposit_label, deposit, price_note, price_caption, mode_switch}
 	if not selected_item then
         refresh_button:Disable()

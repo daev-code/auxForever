@@ -256,6 +256,16 @@ do
     label:SetJustifyH('LEFT')
     label:SetWordWrap(false)
     leftover_label = label
+    -- right of "N in your bags"
+    local btn = small_button(frame.parameters, 'Use all', 60, gui.font_size.small)
+    btn:SetHeight(18)
+    btn:SetPoint('TOPRIGHT', frame.parameters, 'TOPLEFT', COUNT_X + BOX_W, -24)
+    btn:SetFrameLevel(item:GetFrameLevel() + 5)
+    btn:SetMotionScriptsWhileDisabled(true)
+    btn:SetScript('OnClick', use_all_click)
+    gui.delayed_tip(btn, 'Use all', use_all_tip)
+    btn:Hide()
+    use_all_button = btn
 end
 
 -- a number with a slider, - and +; everything is a child of the edit box so it shows and hides with
