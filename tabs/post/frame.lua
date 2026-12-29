@@ -159,7 +159,10 @@ buyout_listing:SetHandler('OnLeave', hide_hint)
 -- The widgets keep the names the posting logic in core.lua uses.
 AUCTION_CUT = aux.AUCTION_CUT -- the share of a sale the auction house keeps (aux-addon.lua)
 local LEFT_X = 12 -- the left column
-local COUNT_X, DURATION_X = 99, 72 -- where the Count field and the Duration buttons start
+local DURATION_X = 72 -- where the Duration buttons start
+-- a count: its name, then -, the slider, + and the box, up to the left divider (232)
+local MINUS_X, SLIDER_W, BOX_W = 70, 64, 38
+local COUNT_X = MINUS_X + 20 + 5 + SLIDER_W + 5 + 20 + 3
 local PRICE_X = 247 -- the middle column
 local FIELD_X, FIELD_W = PRICE_X + 68, 104 -- the price fields
 local USUAL_X = FIELD_X + FIELD_W + 8 -- the % of usual, left of the middle divider
@@ -243,31 +246,64 @@ do
     hide_checkbox = checkbox
 end
 
--- a number with -, + and Max; everything is a child of the edit box so it shows and hides with it
+-- a number with a slider, - and +; everything is a child of the edit box so it shows and hides with
+-- it. The box holds the value, the slider follows it and sets it. The wheel works on both.
 local function stepper(caption_text)
     local editbox = gui.editbox(frame.parameters)
-    gui.set_size(editbox, 44, 26)
+    gui.set_size(editbox, BOX_W, 26)
     editbox:SetFontSize(17)
     editbox:SetAlignment('CENTER')
     editbox:SetNumeric(true)
     editbox.reset_text = '1'
     editbox.max_value = 1
-    local minus = small_button(editbox, '-', 24)
-    minus:SetPoint('RIGHT', editbox, 'LEFT', -3, 0)
-    minus:SetScript('OnClick', function() editbox:SetNumber(editbox:GetNumber() - 1) end)
-    local plus = small_button(editbox, '+', 24)
-    plus:SetPoint('LEFT', editbox, 'RIGHT', 3, 0)
-    plus:SetScript('OnClick', function() editbox:SetNumber(editbox:GetNumber() + 1) end)
-    local max_button = small_button(editbox, 'Max', 38, gui.font_size.small)
-    max_button:SetPoint('LEFT', plus, 'RIGHT', 3, 0)
-    max_button:SetScript('OnClick', function() editbox:SetNumber(editbox.max_value) end)
-    editbox.caption = caption(editbox, minus, caption_text, LEFT_X - (COUNT_X - 27))
+    editbox.enter = function(self) self:ClearFocus() end
+    local function step(n)
+        editbox:SetNumber(aux.bounded(1, editbox.max_value, editbox:GetNumber() + n))
+    end
+    local plus = small_button(editbox, '+', 20)
+    plus:SetPoint('RIGHT', editbox, 'LEFT', -3, 0)
+    plus:SetScript('OnClick', function() step(1) end)
+    local slider = gui.slider(editbox)
+    slider.editbox:Hide()
+    slider:SetWidth(SLIDER_W)
+    slider:SetPoint('RIGHT', plus, 'LEFT', -5, 0)
+    slider:SetValueStep(1)
+    local minus = small_button(editbox, '-', 20)
+    minus:SetPoint('RIGHT', slider, 'LEFT', -5, 0)
+    minus:SetScript('OnClick', function() step(-1) end)
+
+    -- moved by the box, the slider does not write back
+    local syncing
+    function editbox:SyncSlider()
+        syncing = true
+        slider:SetMinMaxValues(1, max(1, self.max_value))
+        slider:SetValue(aux.bounded(1, self.max_value, self:GetNumber()))
+        syncing = nil
+    end
+    function editbox:SetMax(n)
+        self.max_value = n
+        self:SyncSlider()
+    end
+    slider:SetScript('OnValueChanged', function(_, value)
+        value = floor(value + .5)
+        if not syncing and value ~= editbox:GetNumber() then
+            editbox:SetNumber(value)
+        end
+    end)
+    for _, widget in ipairs{editbox, slider} do
+        widget:EnableMouseWheel(true)
+        widget:SetScript('OnMouseWheel', function(_, delta) step(delta) end)
+    end
+    editbox:SyncSlider()
+    editbox.slider, editbox.minus, editbox.plus = slider, minus, plus
+    editbox.caption = caption(editbox, minus, caption_text, LEFT_X - MINUS_X)
     return editbox
 end
 do
     local editbox = stepper('Stack size')
     editbox.change = function(self)
         self:SetNumber(aux.bounded(1, self.max_value, self:GetNumber()))
+        self:SyncSlider()
         stack_size_changed()
     end
     editbox:SetScript('OnTabPressed', function()
@@ -275,13 +311,16 @@ do
             stack_count_input:SetFocus()
         end
     end)
-    gui.delayed_tip(editbox, 'Stack size', 'How many are in one auction. A buyer takes the whole stack. The price you type is for one item; the Post button shows the price of the stack.')
+    for _, widget in ipairs{editbox, editbox.slider} do
+        gui.delayed_tip(widget, 'Stack size', 'How many are in one auction. A buyer takes the whole stack. The price you type is for one item; the Post button shows the price of the stack.')
+    end
     stack_size_input = editbox
 end
 do
     local editbox = stepper('Stacks')
     editbox.change = function(self)
         self:SetNumber(aux.bounded(1, self.max_value, self:GetNumber()))
+        self:SyncSlider()
         quantity_update()
     end
     editbox:SetScript('OnTabPressed', function()
@@ -293,7 +332,9 @@ do
             unit_buyout_price_input:SetFocus()
         end
     end)
-    gui.delayed_tip(editbox, 'Stacks', 'How many auctions to post. For stackable items each click on Post lists one stack. When your bags have no stack of the right size, the button makes them first.')
+    for _, widget in ipairs{editbox, editbox.slider} do
+        gui.delayed_tip(widget, 'Stacks', 'How many auctions to post. One click on Post makes the stacks in your bags and lists them one after the other. Click again to stop.')
+    end
     stack_count_input = editbox
 end
 do
@@ -534,6 +575,26 @@ do
     btn:SetScript('OnLeave', function() GameTooltip:Hide() end)
     -- exported for the gamepad's Y (gamepad.lua)
     M.post_button = btn
+    -- a long price gets the smaller letters
+    function set_post_text(text)
+        local label = btn:GetFontString()
+        local font = label:GetFont()
+        label:SetFont(font, gui.font_size.large)
+        btn:SetText(text)
+        if label:GetStringWidth() > RECEIPT_W - 16 then
+            label:SetFont(font, gui.font_size.small)
+        end
+    end
+    -- only while a stack waits for its click: drops the rest of the batch
+    local stop = gui.button(frame.parameters, gui.font_size.small)
+    stop:SetPoint('BOTTOMLEFT', frame.parameters, 'BOTTOMRIGHT', RECEIPT_X, 10)
+    gui.set_size(stop, 52, 30)
+    stop:SetText('Stop')
+    stop:SetScript('OnClick', function() stop_batch() end)
+    stop:SetScript('OnShow', function() btn:SetWidth(RECEIPT_W - 56) end)
+    stop:SetScript('OnHide', function() btn:SetWidth(RECEIPT_W) end)
+    stop:Hide()
+    M.stop_button = stop
 end
 -- the receipt: a label on the left of the right column and its amount on the right
 do

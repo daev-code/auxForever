@@ -607,6 +607,8 @@ function event.AUX_LOADED()
         -- Local change: 'usual' (deals against the usual price) or 'vendor' (stacks cheaper than a vendor pays)
         sniper_mode = 'usual',
         sniper_vendor_profit = 100,
+        -- Local change: a posted stack was seen in the listings with the right count and price
+        stacks_checked = false,
         -- 0.9 build 4 (FB-055, khorrs; Tyler): narrower Sniper scope and minimum quality
         sniper_scope = {kind = 'all'},
         sniper_quality = 1,
