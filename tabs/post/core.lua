@@ -1222,10 +1222,8 @@ function M.disabled_reason()
     -- auxForever (FB-021 follow-up): until the listings are in, the price shown is the one from the
     -- last visit, which may be days old; a quick click on Post (after the next item is picked by
     -- itself) posted at it. A price the player typed can be posted at once.
-    elseif auto_price_key == selected_item.key and not listings_ready[selected_item.key] then
-        if listings_stopped[selected_item.key] then
-            return 'Reading stopped. Press Refresh, or type a price.'
-        end
+    -- Local change: once the reading stopped there is only a warning (price_warning).
+    elseif auto_price_key == selected_item.key and not listings_ready[selected_item.key] and not listings_stopped[selected_item.key] then
         return 'Reading the listings...'
     -- gear only: trade goods have no starting bid (its box is hidden), but one was kept from the
     -- automatic price, so typing a buyout below it faded Post with this message (FB-021: Rough
@@ -1247,6 +1245,13 @@ function M.disabled_reason()
     end
 end
 
+-- Local change: the listings could not all be read, so the price shown is from an earlier visit; Post works
+function M.price_warning()
+    if selected_item and not batch and auto_price_key == selected_item.key and listings_stopped[selected_item.key] then
+        return aux.color.gold('Not all listings could be read, so this price may be old. Refresh reads them again.')
+    end
+end
+
 local shown_message
 function update_post_message(reason)
     local text
@@ -1263,7 +1268,7 @@ end
 
 function validate_parameters()
     local reason = disabled_reason()
-    update_post_message(reason or batch_progress())
+    update_post_message(reason or batch_progress() or price_warning())
     set_post_enabled((selected_item or batch) and not reason and true or false)
 end
 
