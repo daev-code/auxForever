@@ -1,3 +1,53 @@
+# auxForever for WoW Forever
+
+Auction house addon: search, post, price history and a sniper. For the WoW Forever client (Interface 16001). Not tested on Blizzard's servers.
+
+Searching and buying need a server that answers on the `OctoAux` addon channel. Without it, searches stay empty.
+
+## Where it comes from
+
+| | |
+|---|---|
+| Copy of | https://octowow.st/git/Microchip/auxForever |
+| Started from | commit [`bee0d3480d`](https://octowow.st/git/Microchip/auxForever/commit/bee0d3480d8ba8c4433fca5820ec32bd82e4d6f8), version forever-0.10.1-gateway-port2 |
+| Authors | shirsig (aux), Tyler Hampton (auxForever), published by Microchip |
+| Licence | MIT, see `LICENSE` |
+
+This isn't the authors' version. Please report problems with it here, not to them.
+
+## What we changed
+
+- Posting in stacks of any size, with sliders, a Use all button and a count of what's left over. One click for each stack, because the game asks for it.
+- A row for each stack size on the Post tab, with prices per item and per stack.
+- Bid and buyout per item and per stack in the search results.
+- Vendor mode in the Sniper: finds auctions that sell to a vendor for more, with a minimum profit.
+- The Sniper shows what it's reading, how fast and how long it still takes.
+- Always searches in full. The Fast / Full switch can be turned on in Settings.
+- Undercuts by default.
+- A warning instead of a blocked Post button when not all listings could be read.
+- Fixed: missing names and icons, empty results, and categories in the Filter Builder.
+- The item list is built slowly in the background after login.
+- Item tooltips: no vendor line, muted price lines.
+
+More in [CHANGELOG.md](CHANGELOG.md). [Every changed line](https://github.com/daev-code/auxForever/compare/c0882e8ce4...main).
+
+## Install
+
+`git clone https://github.com/daev-code/auxForever.git` in `Interface\AddOns`, or give that link to a tool that installs addons
+from git. If you download the zip instead, rename the folder in it to `auxForever`: the game needs that exact name.
+
+It replaces the original version: both use the same folder and settings.
+
+## Tests
+
+Offline, against a simulated game. They need Python with `lupa` and nothing else.
+
+    python -I tests/all.py
+
+---
+
+The original readme:
+
 # aux - WoW Classic (1.13) AddOn
 
 Former Vanilla (1.12) addon - now also available for Classic!

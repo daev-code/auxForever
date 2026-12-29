@@ -1,7 +1,7 @@
 """Prices and settings kept in the old format under a realm's name are taken over by the current version."""
 import lupa.lua51 as lupa
 from pathlib import Path
-T=Path(__file__).resolve().parent; A=T.parent/'auxForever'; L=lupa.LuaRuntime(encoding='utf-8')
+T=Path(__file__).resolve().parent; A=T.parent; L=lupa.LuaRuntime(encoding='utf-8')
 rd=lambda p:p.read_text(encoding='utf-8')
 L.execute(r'''
 strfind,strmatch,gsub,strlower,strupper,strsub,strlen,format=string.find,string.match,string.gsub,string.lower,string.upper,string.sub,string.len,string.format

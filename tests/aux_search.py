@@ -1,7 +1,7 @@
 """Runs aux's real files in a loose mock client and does one gateway search for 'arcanite'."""
 import re,lupa.lua51 as lupa
 from pathlib import Path
-T=Path(__file__).resolve().parent; A=T.parent/'auxForever'; L=lupa.LuaRuntime(encoding='utf-8')
+T=Path(__file__).resolve().parent; A=T.parent; L=lupa.LuaRuntime(encoding='utf-8')
 L.execute(r'''
 strfind,strmatch,gsub,strlower,strupper,strsub,strlen,format,strrep,gmatch,strbyte,strchar=string.find,string.match,string.gsub,string.lower,string.upper,string.sub,string.len,string.format,string.rep,string.gmatch,string.byte,string.char
 tinsert,tremove,sort,floor,ceil,min,max,abs,mod,date,time,sin,cos=table.insert,table.remove,table.sort,math.floor,math.ceil,math.min,math.max,math.abs,math.fmod,os.date,os.time,function(x) return math.sin(math.rad(x)) end,function(x) return math.cos(math.rad(x)) end
