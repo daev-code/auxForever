@@ -8,7 +8,7 @@ Searching and buying need a server that answers on the `OctoAux` addon channel. 
 
 | | |
 |---|---|
-| Copy of | https://octowow.st/git/Microchip/auxForever |
+| Based on | https://octowow.st/git/Microchip/auxForever |
 | Started from | commit [`bee0d3480d`](https://octowow.st/git/Microchip/auxForever/commit/bee0d3480d8ba8c4433fca5820ec32bd82e4d6f8), version forever-0.10.1-gateway-port2 |
 | Authors | shirsig (aux), Tyler Hampton (auxForever), published by Microchip |
 | Licence | MIT, see `LICENSE` |
