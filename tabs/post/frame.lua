@@ -41,7 +41,7 @@ frame.buyout_listing:SetPoint('BOTTOMRIGHT', 0, 0)
 
 do
     local checkbox = gui.checkbox(frame.inventory)
-    checkbox:SetPoint('TOPLEFT', 49, -15)
+    checkbox:SetPoint('TOPLEFT', 12, -6)
     checkbox:SetScript('OnClick', function()
         refresh = true
     end)
@@ -49,6 +49,18 @@ do
     label:SetPoint('LEFT', checkbox, 'RIGHT', 4, 1)
     label:SetText('Show hidden items')
     show_hidden_checkbox = checkbox
+end
+do
+    local checkbox = gui.checkbox(frame.inventory)
+    checkbox:SetPoint('TOPLEFT', 12, -25)
+    checkbox:SetScript('OnClick', function(self)
+        aux.account_data.post_next = self:GetChecked() and true or false
+    end)
+    local label = gui.label(checkbox, gui.font_size.small)
+    label:SetPoint('LEFT', checkbox, 'RIGHT', 4, 1)
+    label:SetText('Next item after posting')
+    gui.delayed_tip(checkbox, 'Next item after posting', 'When all of an item is posted, the next one in this list is selected. Off: nothing is selected.')
+    next_item_checkbox = checkbox
 end
 
 gui.horizontal_line(frame.inventory, -45)

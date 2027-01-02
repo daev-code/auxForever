@@ -2,6 +2,12 @@
 
 Our changes only.
 
+## [forever-0.10.1-gateway-port2-mod.2] - 2027-01-02
+
+- Post tab: a checkbox over the item list, Next item after posting. Off: nothing is selected once all of an item is posted.
+- Auctions tab: the total of all your auctions, next to their number.
+- Bids tab: the total of all bids and of all buyouts, next to the buttons.
+
 ## [forever-0.10.1-gateway-port2-mod.1] - 2026-12-30
 
 Changes from auxForever forever-0.10.1-gateway-port2:

@@ -152,6 +152,12 @@ if CASE=='sold' then
  local before=asked own={{5,2330}} click() eq(#posts,0,'the stack is made first') run(2) ok((P.batch_progress() or ''):match('of 2'),'progress') run(40)
  eq(#posts,2,'both') for _,p in ipairs(posts) do eq(p.n,5) eq(p.unit,466) eq(p.slot,5,'from a stack of 5') end eq(left(),2) ok(said('Checked in the listings')) ok(X.account_data.stacks_checked)
  eq(asked,before+2,'one check, one refresh at the end') eq(P.get_unit_buyout_price(),466) eq(P.batch_progress(),nil) run(30) eq(#posts,2,'nothing more by itself')
+ -- everything posted: the next item in the list, or nothing when that is off
+ local two={{12360,5},{12784,3}} fill(two,5,1) eq(P.selected_item.item_id,12360) click() run(30) eq(P.selected_item and P.selected_item.item_id,12784,'next item')
+ X.account_data.post_next=false fill({{12360,5},{12784,3}},5,1) click() run(30) eq(#posts,1) eq(P.selected_item,nil,'nothing selected') ok((P.post_message.text or ''):find('Posted',1,true),'still says so')
+ fill({{12360,5},{12784,3}},5,1) bag[1]=nil run(3) eq(P.selected_item,nil,'also when it left the bags')
+ local N=P.next_item_checkbox local real=N.GetChecked N.GetChecked=function() return true end N.s.OnClick(N) eq(X.account_data.post_next,true) N.GetChecked=function() return false end N.s.OnClick(N) eq(X.account_data.post_next,false) N.GetChecked=real
+ local set N.SetChecked=function(_,v) set=v end X.set_tab(1) X.set_tab(3) eq(set,false,'the box shows the setting') X.account_data.post_next=true X.set_tab(1) X.set_tab(3) eq(set,true) run()
  -- edits during a batch change nothing
  fill({{12360,20}},4,5) click() run(4) P.set_unit_buyout_price(1) Z:SetNumber(1) B:SetNumber(1) P.duration_dropdown.index=1 run(60)
  eq(#posts,5) for _,p in ipairs(posts) do eq(p.n,4) eq(p.unit,466,'price of the click') eq(p.dur,posts[1].dur) end eq(left(),0)

@@ -246,7 +246,16 @@ local function plural(n, word)
     return n .. ' ' .. word .. (n == 1 and '' or 's')
 end
 
-function M.summary_text(counts)
+-- Local change: what every row's Total adds up to
+function M.grand_total(records)
+    local total = 0
+    for _, record in ipairs(records or listing.records or empty) do
+        total = total + row_total(record)
+    end
+    return total
+end
+
+function M.summary_text(counts, total)
     local parts = {}
     for _, entry in ipairs{{'undercut', 'undercut'}, {'tied', 'tied'}, {'lowest', 'lowest'}, {'bid', 'with a bid'}, {'sold', 'sold'}, {'cancelling', 'cancelling'}, {'cancelled', 'cancelled'}} do
         local n = counts[entry[1]]
@@ -257,7 +266,7 @@ function M.summary_text(counts)
     if counts.total == 0 then
         return 'No auctions'
     end
-    return plural(counts.total, 'auction') .. (#parts > 0 and ': ' .. table.concat(parts, ', ') or '')
+    return plural(counts.total, 'auction') .. ((total or 0) > 0 and ', total ' .. money.to_string(total, true) or '') .. (#parts > 0 and ': ' .. table.concat(parts, ', ') or '')
 end
 
 local function selection_text(record)
@@ -296,7 +305,7 @@ do
     -- called a few times a second; widgets are only touched when their text changes
     function M.update_controls()
         local counts = status_counts()
-        set(summary_label, 'summary', summary_text(counts))
+        set(summary_label, 'summary', summary_text(counts, grand_total()))
         local checked
         if checking then
             checked = checking.total and format('Checking prices, item %d of %d...', checking.done, checking.total)

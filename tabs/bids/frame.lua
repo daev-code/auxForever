@@ -2,6 +2,7 @@ select(2, ...) 'aux.tabs.bids'
 
 local aux = require 'aux'
 local info = require 'aux.util.info'
+local money = require 'aux.util.money'
 local gui = require 'aux.gui'
 local auction_listing = require 'aux.gui.auction_listing'
 local search_tab = require 'aux.tabs.search'
@@ -54,4 +55,25 @@ do
     btn:SetScript('OnClick', function() place_bid(true) end)
     -- exported for the gamepad's Y (gamepad.lua)
     M.buyout_button = btn
+end
+-- Local change: what the rows add up to, for whole auctions: the bids as the table shows them (yours,
+-- or the next one where you were outbid) and the buyouts
+do
+    local label = gui.label(frame, gui.font_size.small)
+    label:SetPoint('LEFT', buyout_button, 'RIGHT', 10, 0)
+    label:SetJustifyH('LEFT')
+    total_label = label
+end
+
+function M.total_text(records)
+    local bids, buyouts = 0, 0
+    for _, record in ipairs(records) do
+        bids = bids + (record.high_bidder and record.high_bid or record.bid_price or 0)
+        buyouts = buyouts + (record.buyout_price or 0)
+    end
+    if #records == 0 then
+        return ''
+    end
+    return #records .. (#records == 1 and ' auction' or ' auctions') .. ', total bid ' .. money.to_string(bids, true)
+        .. (buyouts > 0 and ', total buyout ' .. money.to_string(buyouts, true) or '')
 end

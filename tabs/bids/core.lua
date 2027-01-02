@@ -36,6 +36,7 @@ function M.scan_auctions()
         tinsert(auctions, auction)
     end
     listing:SetDatabase(auctions)
+    total_label:SetText(total_text(auctions))
 end
 
 function place_bid(buyout)

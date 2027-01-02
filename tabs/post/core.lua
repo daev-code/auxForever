@@ -198,11 +198,7 @@ function aux.event.AUX_LOADED()
                 end
                 quantity_update(false)
             else
-                local next_item = next_item_after(selected_item.name, selected_item.key)
-                selected_item = nil
-                if next_item then
-                    update_item(next_item)
-                end
+                select_next_item(selected_item.name, selected_item.key)
             end
         end
         refresh = true
@@ -291,6 +287,7 @@ end
 
 function tab.OPEN()
     frame:Show()
+    next_item_checkbox:SetChecked(aux.account_data.post_next and true or false)
     update_inventory_records(true)
     refresh = true
     update_post_done()
@@ -368,6 +365,15 @@ function M.next_item_after(name, key, records)
 		end
 	end
 	return best
+end
+
+-- Local change: nothing is selected instead when the player turned that off (the box over the list)
+function select_next_item(name, key)
+	local next_item = aux.account_data.post_next and next_item_after(name, key)
+	selected_item = nil
+	if next_item then
+		update_item(next_item)
+	end
 end
 
 function update_auction_listing(listing, records, reference)
@@ -718,11 +724,7 @@ function post_auction()
         end
         if selected_item and selected_item.key == item_key then
             if all_posted then
-                local next_item = next_item_after(selected_item.name, item_key)
-                selected_item = nil
-                if next_item then
-                    update_item(next_item)
-                end
+                select_next_item(selected_item.name, item_key)
             else
                 -- 0.9.1 (FB-071, user_xfnva6wai40ziruy): keep the player's typed partial quantity
                 -- (clamped to remaining stock) instead of resetting back to Max after every post.
@@ -1059,11 +1061,7 @@ function end_batch(problem)
         return
     end
     if bag_count(b.key) == 0 then
-        local next_item = next_item_after(b.name, b.key)
-        selected_item = nil
-        if next_item then
-            update_item(next_item)
-        end
+        select_next_item(b.name, b.key)
         return
     end
     if b.done > 0 and b.done < b.count then

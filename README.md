@@ -21,6 +21,8 @@ changes. To contribute, please go to the original: see [CONTRIBUTING.md](CONTRIB
 - Posting in stacks of any size, with sliders, a Use all button and a count of what's left over. One click for each stack, because the game asks for it.
 - A row for each stack size on the Post tab, with prices per item and per stack.
 - Bid and buyout per item and per stack in the search results.
+- The total of all your auctions, bids and buyouts on the Auctions and Bids tabs.
+- A checkbox on the Post tab for going to the next item after posting.
 - Vendor mode in the Sniper: finds auctions that sell to a vendor for more, with a minimum profit.
 - The Sniper shows what it's reading, how fast and how long it still takes.
 - Always searches in full. The Fast / Full switch can be turned on in Settings.

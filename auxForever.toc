@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Author: shirsig
 ## Title: auxForever
-## Version: forever-0.10.1-gateway-port2-mod.1
+## Version: forever-0.10.1-gateway-port2-mod.2
 ## X-Website: https://github.com/daev-code/auxForever
 ## Notes: aux by shirsig, re-imagined by a fan
 ## SavedVariables: aux
